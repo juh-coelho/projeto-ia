@@ -1,122 +1,229 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+
+import { useState, useEffect } from "react";
+import { Routes, Route, Navigate, useLocation, Link } from "react-router-dom";
+
+import {
+  registerUser,
+  loginUser,
+  logoutUser,
+  observeAuthState
+} from "./services/authService";
+
+import {
+  createUserDocument,
+  ensurePublicProfile
+} from "./services/userService";
+
+import Header from "./components/layouts/Header.jsx";
+import Home from "./pages/Home";
+import ProtectedRoute from "./components/auth/ProtectedRoute";
+import CreateClub from "./pages/CreateClub";
+import CreatePost from "./pages/CreatePost";
+import ExploreClubs from "./pages/ExploreClubs";
+import ClubDetails from "./pages/ClubDetails";
+import ManageRequests from "./pages/ManageRequests";
+import PostDetails from "./pages/PostDetails";
+
+import "./App.css";
 
 function App() {
-  const [count, setCount] = useState(0)
+  const location = useLocation();
+
+  const isLogin = location.pathname === "/login";
+
+  const isAuthPage =
+    location.pathname === "/login" ||
+    location.pathname === "/cadastro";
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    const unsubscribe = observeAuthState((currentUser) => {
+      setUser(currentUser);
+      setAuthLoading(false);
+
+      if (currentUser && currentUser.displayName) {
+        ensurePublicProfile(currentUser).catch((error) => {
+          console.error("Erro ao garantir perfil público:", error);
+        });
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setMessage("");
+
+    try {
+      if (isLogin) {
+        const loggedUser = await loginUser(email, password);
+
+        await ensurePublicProfile(loggedUser);
+
+        setUser(loggedUser);
+        setMessage("Login realizado com sucesso!");
+      } else {
+        const newUser = await registerUser(name, email, password);
+
+        await createUserDocument(newUser);
+
+        setUser(newUser);
+        setMessage("Conta criada com sucesso!");
+      }
+
+      setName("");
+      setEmail("");
+      setPassword("");
+    } catch (error) {
+      console.error(error);
+
+      if (error.code === "auth/invalid-credential") {
+        setMessage("E-mail ou senha incorretos. Confira seus dados e tente novamente.");
+      } else if (error.code === "auth/user-not-found") {
+        setMessage("Não encontramos uma conta com esse e-mail.");
+      } else if (error.code === "auth/wrong-password") {
+        setMessage("Senha incorreta. Tente novamente.");
+      } else if (error.code === "auth/email-already-in-use") {
+        setMessage("Este e-mail já está cadastrado.");
+      } else if (error.code === "auth/weak-password") {
+        setMessage("A senha precisa ter pelo menos 6 caracteres.");
+      } else {
+        setMessage("Não foi possível realizar a operação. Tente novamente.");
+      }
+    }
+  }
+
+  async function handleLogout() {
+    try {
+      await logoutUser();
+      setUser(null);
+      setMessage("");
+    } catch (error) {
+      setMessage("Erro ao sair: " + error.message);
+    }
+  }
+
+  if (authLoading) {
+    return <p>Carregando...</p>;
+  }
 
   return (
     <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+      <Header user={user} onLogout={handleLogout} />
 
-      <div className="ticks"></div>
+      <Routes>
+        <Route path="/" element={<Home />} />
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+        <Route
+          path="/:authPage"
+          element={
+            !isAuthPage ? (
+              <Navigate to="/" />
+            ) : user ? (
+              <Navigate to="/" />
+            ) : (
+              <main>
+                <h1>{isLogin ? "Entrar" : "Criar conta"}</h1>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
+                <form onSubmit={handleSubmit}>
+                  {!isLogin && (
+                    <input
+                      type="text"
+                      placeholder="Nome"
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      required
+                    />
+                  )}
+
+                  <input
+                    type="email"
+                    placeholder="E-mail"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    required
+                  />
+
+                  <input
+                    type="password"
+                    placeholder="Senha"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    minLength={6}
+                    required
+                  />
+
+                  <button type="submit">
+                    {isLogin ? "Entrar" : "Cadastrar"}
+                  </button>
+                </form>
+
+                {message && (
+                  <p className="auth-message">{message}</p>
+                )}
+
+                <Link
+                  to={isLogin ? "/cadastro" : "/login"}
+                  onClick={() => setMessage("")}
+                >
+                  {isLogin ? "Cadastre-se" : "Fazer login"}
+                </Link>
+              </main>
+            )
+          }
+        />
+
+        <Route
+          path="/explorar"
+          element={<ExploreClubs user={user} />}
+        />
+
+        <Route
+          path="/clube/:clubId"
+          element={<ClubDetails user={user} />}
+        />
+
+        <Route
+          path="/clube/:clubId/nova-publicacao"
+          element={
+            <ProtectedRoute user={user}>
+              <CreatePost user={user} />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/clube/:clubId/post/:postId"
+          element={<PostDetails user={user} />}
+        />
+
+        <Route
+          path="/clube/:clubId/solicitacoes"
+          element={
+            <ProtectedRoute user={user}>
+              <ManageRequests />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/criar-clube"
+          element={
+            <ProtectedRoute user={user}>
+              <CreateClub user={user} />
+            </ProtectedRoute>
+          }
+        />
+      </Routes>
     </>
-  )
+  );
 }
 
-export default App
+export default App;

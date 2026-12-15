@@ -1,0 +1,50 @@
+
+.home {
+  min-height: calc(100vh - 72px);
+}
+
+.hero {
+  min-height: 340px;
+  padding: 60px 8%;
+  background-color: #57436f;
+  color: white;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.hero h1 {
+  font-size: 42px;
+}
+
+.hero p {
+  max-width: 550px;
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.hero button {
+  padding: 12px 24px;
+  border: none;
+  border-radius: 8px;
+  background-color: white;
+  color: #57436f;
+  font-weight: bold;
+}
+
+.featured-clubs {
+  padding: 48px 8%;
+}
+
+.featured-clubs h2 {
+  margin-bottom: 12px;
+  font-size: 28px;
+}
+
+.featured-clubs p {
+  color: #666;
+  line-height: 1.6;
+}
