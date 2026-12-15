@@ -1,0 +1,239 @@
+.rich-editor {
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.rich-editor:focus-within {
+  border-color: #45483b;
+}
+
+.rich-editor-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 9px 10px;
+  border-bottom: 1px solid #ddd;
+  background: #f7f7f7;
+}
+
+.rich-editor-toolbar button {
+  min-width: 34px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #333;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.rich-editor-toolbar button:hover {
+  background: #e7e5df;
+  border-color: #ccc;
+}
+
+.rich-toolbar-divider {
+  width: 1px;
+  height: 22px;
+  margin: 0 3px;
+  background: #ccc;
+}
+
+.rich-editor-toolbar .rich-spoiler-button {
+  background: #efeae1;
+  border-color: #d6cec0;
+  color: #4a4134;
+  font-weight: 600;
+}
+
+.rich-editor-toolbar .rich-spoiler-button:hover {
+  background: #e3dcd0;
+}
+
+.rich-editor-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: #fdf3e7;
+  border-bottom: 1px solid #ecd8be;
+  color: #7c4d18;
+  font-size: 13px;
+}
+
+.rich-editor-notice button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.rich-spoiler-popover {
+  padding: 14px;
+  border-bottom: 1px solid #ddd;
+  background: #faf8f4;
+}
+
+.rich-spoiler-popover-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+
+.rich-spoiler-popover-header small {
+  color: #666;
+}
+
+.rich-spoiler-popover-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rich-spoiler-popover-fields label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rich-spoiler-popover-fields input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.rich-spoiler-popover-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.rich-spoiler-cancel,
+.rich-spoiler-confirm {
+  padding: 7px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.rich-spoiler-cancel {
+  border: 1px solid #ccc;
+  background: white;
+  color: #333;
+}
+
+.rich-spoiler-confirm {
+  border: none;
+  background: #45483b;
+  color: white;
+  font-weight: 600;
+}
+
+.rich-editor-body {
+  position: relative;
+}
+
+.rich-editor-placeholder {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  color: #888;
+  pointer-events: none;
+  font-size: 15px;
+}
+
+.rich-editor-content {
+  padding: 14px;
+  outline: none;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.rich-editor-content p {
+  margin: 0 0 12px;
+}
+
+.rich-editor-content h1 {
+  font-size: 24px;
+  margin: 18px 0 10px;
+}
+
+.rich-editor-content h2 {
+  font-size: 20px;
+  margin: 16px 0 8px;
+}
+
+.rich-editor-content h3 {
+  font-size: 17px;
+  margin: 14px 0 8px;
+}
+
+.rich-editor-content ul,
+.rich-editor-content ol {
+  padding-left: 24px;
+  margin: 10px 0 14px;
+}
+
+.rich-editor-content blockquote {
+  margin: 12px 0;
+  padding: 8px 14px;
+  border-left: 4px solid #999;
+  background: #f5f5f5;
+}
+
+.rich-editor-content code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #eee;
+  font-family: monospace;
+}
+
+.editor-spoiler-chip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 2px 6px;
+  margin: 0 2px;
+  border: 1px dashed #9b8c74;
+  border-radius: 6px;
+  background: #f4efe6;
+}
+
+.editor-spoiler-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #4a4134;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  user-select: none;
+}
+
+.editor-spoiler-text {
+  color: #4a4134;
+}
+
+.editor-spoiler-remove {
+  border: none;
+  background: transparent;
+  color: #7c4d18;
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}

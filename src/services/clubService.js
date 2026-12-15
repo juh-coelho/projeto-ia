@@ -10,7 +10,8 @@ import {
   where,
   updateDoc,
   deleteDoc,
-  serverTimestamp
+  serverTimestamp,
+  Timestamp
 } from "firebase/firestore";
 
 import { db, auth } from "../firebase";
@@ -36,12 +37,38 @@ async function getUserPublicName(userId, fallback = "Usuário") {
   }
 }
 
-// Todos os membros terão o ID: clubId_userId.
 function getMembershipRef(clubId, userId) {
   return doc(db, "clubMembers", `${clubId}_${userId}`);
 }
 
-// Garante que o criador também esteja registrado como administrador.
+// Cada clube possui uma área Geral independente.
+export function getGeneralAreaId(clubId) {
+  return `${clubId}_general`;
+}
+
+// Cada ciclo também possui sua própria área.
+export function getCycleAreaId(clubId, cycleId) {
+  return `${clubId}_cycle_${cycleId}`;
+}
+
+async function ensureGeneralArea(clubId) {
+  const areaId = getGeneralAreaId(clubId);
+  const areaRef = doc(db, "clubAreas", areaId);
+  const areaSnapshot = await getDoc(areaRef);
+
+  if (!areaSnapshot.exists()) {
+    await setDoc(areaRef, {
+      clubId,
+      areaType: "general",
+      cycleId: null,
+      pinnedPostId: null,
+      createdAt: serverTimestamp()
+    });
+  }
+
+  return areaId;
+}
+
 async function ensureCreatorMembership(clubId, clubData) {
   const currentUser = auth.currentUser;
 
@@ -104,10 +131,12 @@ export async function createClub(clubData, user) {
     joinedAt: serverTimestamp()
   });
 
+  await ensureGeneralArea(clubRef.id);
+
   return clubRef.id;
 }
 
-// Buscar participação de um usuário pelo ID padronizado.
+// Buscar participação de um usuário.
 export async function getClubMembership(clubId, userId) {
   if (!userId) return null;
 
@@ -127,8 +156,7 @@ export async function hasJoinedClub(clubId, userId) {
   return Boolean(membership);
 }
 
-// Buscar os membros de um clube.
-// O Firestore também verifica se o usuário tem permissão.
+// Buscar membros de um clube.
 export async function getClubMembers(clubId) {
   const membersQuery = query(
     collection(db, "clubMembers"),
@@ -156,8 +184,6 @@ export async function getClubMembers(clubId) {
 }
 
 // Buscar clubes.
-// A quantidade de membros de um clube privado só é consultada
-// quando o usuário é participante ou criador.
 export async function getClubs(userId = null) {
   const clubsSnapshot = await getDocs(collection(db, "clubs"));
 
@@ -174,7 +200,8 @@ export async function getClubs(userId = null) {
         ? await getClubMembership(clubId, userId)
         : null;
 
-      const isMember = Boolean(membership) ||
+      const isMember =
+        Boolean(membership) ||
         Boolean(userId && clubData.creatorId === userId);
 
       const canSeeMembers =
@@ -203,7 +230,8 @@ export async function getClubs(userId = null) {
         creatorName,
         memberCount,
         isMember,
-        myRole: membership?.role ||
+        myRole:
+          membership?.role ||
           (userId && clubData.creatorId === userId ? "admin" : null)
       };
     })
@@ -220,6 +248,7 @@ export async function getClubById(clubId) {
   const clubData = clubSnapshot.data();
 
   await ensureCreatorMembership(clubId, clubData);
+  await ensureGeneralArea(clubId);
 
   const creatorName = await getUserPublicName(
     clubData.creatorId,
@@ -230,6 +259,203 @@ export async function getClubById(clubId) {
     id: clubSnapshot.id,
     ...clubData,
     creatorName
+  };
+}
+
+// ----------------------------------------
+// CICLOS
+// ----------------------------------------
+
+function convertToDate(value) {
+  if (value instanceof Date) return value;
+
+  if (value?.toDate) return value.toDate();
+
+  if (typeof value === "string" || typeof value === "number") {
+    const date = new Date(value);
+
+    if (!Number.isNaN(date.getTime())) {
+      return date;
+    }
+  }
+
+  return null;
+}
+
+function getCycleStatus(cycle) {
+  const now = new Date();
+  const start = convertToDate(cycle.startAt);
+  const end = convertToDate(cycle.endAt);
+
+  if (!start || !end) return "scheduled";
+
+  if (now < start) return "scheduled";
+  if (now > end) return "finished";
+
+  return "active";
+}
+
+function sortCycles(cycles) {
+  return cycles.sort((a, b) => {
+    const statusA = getCycleStatus(a);
+    const statusB = getCycleStatus(b);
+
+    // O ciclo ativo aparece primeiro.
+    if (statusA === "active" && statusB !== "active") return -1;
+    if (statusB === "active" && statusA !== "active") return 1;
+
+    const dateA = convertToDate(a.startAt)?.getTime() || 0;
+    const dateB = convertToDate(b.startAt)?.getTime() || 0;
+
+    return dateB - dateA;
+  });
+}
+
+// Buscar ciclos de um clube.
+export async function getClubCycles(clubId) {
+  const cyclesQuery = query(
+    collection(db, "cycles"),
+    where("clubId", "==", clubId)
+  );
+
+  const snapshot = await getDocs(cyclesQuery);
+
+  const cycles = snapshot.docs.map((document) => {
+    const data = document.data();
+
+    return {
+      id: document.id,
+      ...data,
+      status: getCycleStatus(data),
+      areaId: getCycleAreaId(clubId, document.id)
+    };
+  });
+
+  return sortCycles(cycles);
+}
+
+// Criar um ciclo.
+// Datas podem ser Date, string ou Timestamp.
+export async function createClubCycle(clubId, cycleData) {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Você precisa estar conectado.");
+  }
+
+  const club = await getClubById(clubId);
+
+  if (!club) {
+    throw new Error("Clube não encontrado.");
+  }
+
+  if (club.format !== "cycles") {
+    throw new Error("Este clube não funciona por ciclos.");
+  }
+
+  const membership = await getClubMembership(clubId, user.uid);
+
+  if (!membership || membership.role !== "admin") {
+    throw new Error("Somente administradores podem criar ciclos.");
+  }
+
+  const title = cycleData.title?.trim();
+
+  if (!title) {
+    throw new Error("Informe o nome do ciclo.");
+  }
+
+  const startDate = convertToDate(cycleData.startAt);
+  const endDate = convertToDate(cycleData.endAt);
+
+  if (!startDate || !endDate) {
+    throw new Error("Informe as datas de início e término.");
+  }
+
+  if (startDate > endDate) {
+    throw new Error("A data de término precisa ser posterior à de início.");
+  }
+
+  const existingCycles = await getClubCycles(clubId);
+
+  // Não permite períodos sobrepostos.
+  const hasOverlap = existingCycles.some((cycle) => {
+    const existingStart = convertToDate(cycle.startAt);
+    const existingEnd = convertToDate(cycle.endAt);
+
+    if (!existingStart || !existingEnd) return false;
+
+    return startDate <= existingEnd && endDate >= existingStart;
+  });
+
+  if (hasOverlap) {
+    throw new Error("Este período se sobrepõe ao de outro ciclo.");
+  }
+
+  const cycleRef = await addDoc(collection(db, "cycles"), {
+    clubId,
+    title,
+    description: cycleData.description?.trim() || "",
+    startAt: Timestamp.fromDate(startDate),
+    endAt: Timestamp.fromDate(endDate),
+    createdBy: user.uid,
+    createdAt: serverTimestamp()
+  });
+
+  const areaId = getCycleAreaId(clubId, cycleRef.id);
+
+  await setDoc(doc(db, "clubAreas", areaId), {
+    clubId,
+    areaType: "cycle",
+    cycleId: cycleRef.id,
+    pinnedPostId: null,
+    createdAt: serverTimestamp()
+  });
+
+  return cycleRef.id;
+}
+
+// Buscar uma área específica.
+export async function getClubArea(clubId, areaType = "general", cycleId = null) {
+  if (areaType === "general") {
+    const areaId = await ensureGeneralArea(clubId);
+    const snapshot = await getDoc(doc(db, "clubAreas", areaId));
+
+    return {
+      id: areaId,
+      ...snapshot.data()
+    };
+  }
+
+  if (areaType !== "cycle" || !cycleId) {
+    throw new Error("Área inválida.");
+  }
+
+  const cycleSnapshot = await getDoc(doc(db, "cycles", cycleId));
+
+  if (!cycleSnapshot.exists() || cycleSnapshot.data().clubId !== clubId) {
+    throw new Error("Ciclo não encontrado neste clube.");
+  }
+
+  const areaId = getCycleAreaId(clubId, cycleId);
+  const areaRef = doc(db, "clubAreas", areaId);
+  const areaSnapshot = await getDoc(areaRef);
+
+  if (!areaSnapshot.exists()) {
+    await setDoc(areaRef, {
+      clubId,
+      areaType: "cycle",
+      cycleId,
+      pinnedPostId: null,
+      createdAt: serverTimestamp()
+    });
+  }
+
+  const updatedSnapshot = await getDoc(areaRef);
+
+  return {
+    id: areaId,
+    ...updatedSnapshot.data()
   };
 }
 
@@ -335,7 +561,7 @@ export async function requestToJoinClub(clubId, user) {
   });
 }
 
-// Buscar solicitações pendentes de um clube.
+// Buscar solicitações pendentes.
 export async function getClubJoinRequests(clubId) {
   const requestsQuery = query(
     collection(db, "joinRequests"),
@@ -419,7 +645,7 @@ export async function rejectJoinRequest(requestId) {
   });
 }
 
-// Verificar se existe solicitação pendente.
+// Verificar solicitação pendente.
 export async function hasPendingJoinRequest(clubId, userId) {
   const pendingQuery = query(
     collection(db, "joinRequests"),
