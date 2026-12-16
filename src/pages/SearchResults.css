@@ -1,0 +1,362 @@
+.ec-search-page {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 8px 0 56px;
+  color: var(--ec-text);
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+.ec-search-header {
+  background-color: var(--ec-surface);
+  border: 1px solid var(--ec-border);
+  border-radius: 18px;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ec-search-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ec-accent);
+}
+
+.ec-search-header h1 {
+  margin: 4px 0 0;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: clamp(26px, 3.4vw, 34px);
+  font-weight: 500;
+}
+
+.ec-search-form {
+  display: flex;
+  gap: 10px;
+}
+
+.ec-search-form input {
+  flex: 1;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 11px;
+  border: 1px solid var(--ec-border-strong);
+  background-color: var(--ec-surface-subtle);
+  color: var(--ec-text);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.ec-search-form input:focus {
+  outline: none;
+  background-color: var(--ec-surface);
+  border-color: var(--ec-accent);
+}
+
+.ec-search-form button {
+  height: 42px;
+  padding: 0 20px;
+  border-radius: 11px;
+  border: none;
+  background-color: var(--ec-accent);
+  color: #faf8f5;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ec-search-form button:hover {
+  background-color: var(--ec-accent-hover);
+}
+
+.ec-search-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.ec-search-tab {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--ec-border);
+  background-color: var(--ec-surface-subtle);
+  color: var(--ec-text-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ec-search-tab.is-active {
+  background-color: var(--ec-accent);
+  border-color: var(--ec-accent);
+  color: #faf8f5;
+  font-weight: 600;
+}
+
+.ec-search-state,
+.ec-search-empty {
+  margin-top: 22px;
+  background-color: var(--ec-surface);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+  padding: 40px 24px;
+  text-align: center;
+  color: var(--ec-text-muted);
+}
+
+.ec-search-empty h2 {
+  margin: 0 0 8px;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--ec-text);
+}
+
+.ec-search-empty p {
+  margin: 0 0 18px;
+  font-size: 14px;
+}
+
+.ec-search-explore-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background-color: var(--ec-accent);
+  color: #faf8f5;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ec-search-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  margin-top: 24px;
+}
+
+.ec-search-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.ec-search-block-head h2 {
+  margin: 0;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.ec-search-block-head button {
+  border: none;
+  background: transparent;
+  color: var(--ec-accent);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ec-search-clubs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.ec-search-club-card {
+  background-color: var(--ec-surface);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ec-search-club-badges {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ec-search-club-badges span {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: var(--ec-surface-subtle);
+  color: var(--ec-text-muted);
+}
+
+.ec-search-club-badges span.is-public {
+  background-color: var(--ec-accent-soft);
+  color: var(--ec-accent);
+}
+
+.ec-search-club-badges span.is-private {
+  background-color: var(--ec-danger-soft);
+  color: var(--ec-danger);
+}
+
+.ec-search-club-card h3 {
+  margin: 2px 0 0;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.ec-search-club-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ec-text-muted);
+}
+
+.ec-search-club-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--ec-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--ec-text-muted);
+}
+
+.ec-search-club-footer a {
+  color: var(--ec-accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.ec-search-posts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ec-search-post-card {
+  background-color: var(--ec-surface);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+  padding: 18px 20px;
+}
+
+.ec-search-post-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--ec-text-muted);
+}
+
+.ec-search-post-meta a {
+  color: var(--ec-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ec-search-spoiler-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background-color: var(--ec-danger-soft);
+  color: var(--ec-danger);
+}
+
+.ec-search-post-link {
+  display: block;
+  margin-top: 10px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.ec-search-post-link h3 {
+  margin: 0 0 6px;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.ec-search-post-excerpt {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ec-text-muted);
+}
+
+.ec-search-open-post {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ec-accent);
+}
+
+.ec-search-people-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.ec-search-person-card {
+  background-color: var(--ec-surface);
+  border: 1px solid var(--ec-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ec-search-person-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background-color: var(--ec-accent-soft);
+  color: var(--ec-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.ec-search-person-info strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.ec-search-person-info small {
+  display: block;
+  font-size: 12px;
+  color: var(--ec-text-muted);
+}
+
+@media (max-width: 640px) {
+  .ec-search-header {
+    padding: 18px 16px;
+    border-radius: 14px;
+  }
+
+  .ec-search-form {
+    flex-direction: column;
+  }
+
+  .ec-search-clubs-grid,
+  .ec-search-people-grid {
+    grid-template-columns: 1fr;
+  }
+}

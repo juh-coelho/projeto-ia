@@ -722,3 +722,84 @@ export async function getSharedPosts(userId) {
 export async function deleteSharedPost(shareId) {
   await deleteDoc(doc(db, "sharedPosts", shareId));
 }
+
+
+
+// ----------------------------------------
+// BUSCA DE PUBLICAÇÕES (FEED / BUSCA GLOBAL)
+// ----------------------------------------
+
+export async function searchAccessiblePosts(
+  searchTerm = "",
+  allowedClubs = [],
+  limitCount = 20
+) {
+  const clubMap = new Map(
+    (allowedClubs || []).map((club) => [club.id, club])
+  );
+
+  if (clubMap.size === 0) {
+    return [];
+  }
+
+  const snapshot = await getDocs(collection(db, "posts"));
+  const term = String(searchTerm || "").trim().toLowerCase();
+
+  const matches = snapshot.docs
+    .map((document) => ({
+      id: document.id,
+      ...document.data()
+    }))
+    .filter((post) => {
+      const club = clubMap.get(post.clubId);
+      if (!club) return false;
+
+      if (!term) return true;
+
+      const title = (post.title || "").toLowerCase();
+      const content = (post.content || "").toLowerCase();
+      const authorName = (post.authorName || "").toLowerCase();
+      const category = (post.category || "").toLowerCase();
+      const clubName = (club.name || "").toLowerCase();
+      const tags = Array.isArray(post.tags)
+        ? post.tags.join(" ").toLowerCase()
+        : "";
+
+      return (
+        title.includes(term) ||
+        content.includes(term) ||
+        authorName.includes(term) ||
+        category.includes(term) ||
+        clubName.includes(term) ||
+        tags.includes(term)
+      );
+    })
+    .map((post) => {
+      const club = clubMap.get(post.clubId);
+      return {
+        ...post,
+        clubName: club?.name || "Clube",
+        clubVisibility: club?.visibility || "public"
+      };
+    });
+
+  matches.sort((a, b) => getDateValue(b.createdAt) - getDateValue(a.createdAt));
+
+  return matches.slice(0, limitCount);
+}
+
+export async function getAllClubPosts(clubId) {
+  const postsQuery = query(
+    collection(db, "posts"),
+    where("clubId", "==", clubId)
+  );
+
+  const snapshot = await getDocs(postsQuery);
+
+  const posts = snapshot.docs.map((document) => ({
+    id: document.id,
+    ...document.data()
+  }));
+
+  return sortPosts(posts);
+}

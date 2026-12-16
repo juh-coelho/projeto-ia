@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Routes, Route, Navigate, useLocation, Link } from "react-router-dom";
-
+import { sendPasswordResetEmail } from "firebase/auth";
+import { auth } from "./firebase";
 import {
   registerUser,
   loginUser,
@@ -10,7 +11,8 @@ import {
 
 import {
   createUserDocument,
-  ensurePublicProfile
+  ensurePublicProfile,
+  getPublicProfile
 } from "./services/userService";
 
 import AppLayout from "./components/layouts/AppLayout";
@@ -29,6 +31,25 @@ import People from "./pages/People";
 
 import "./App.css";
 
+function validateStrongPassword(pwd) {
+  const checks = {
+    minLength: pwd.length >= 8,
+    hasUpper: /[A-Z]/.test(pwd),
+    hasLower: /[a-z]/.test(pwd),
+    hasNumber: /\d/.test(pwd),
+    hasSpecial: /[^A-Za-z0-9]/.test(pwd)
+  };
+
+  const isStrong =
+    checks.minLength &&
+    checks.hasUpper &&
+    checks.hasLower &&
+    checks.hasNumber &&
+    checks.hasSpecial;
+
+  return { checks, isStrong };
+}
+
 function App() {
   const location = useLocation();
 
@@ -42,9 +63,13 @@ function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [user, setUser] = useState(null);
+  const [avatarUrl, setAvatarUrl] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetSending, setResetSending] = useState(false);
 
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem("ec-theme") || "light";
@@ -61,7 +86,11 @@ function App() {
 
   // Fecha o drawer mobile automaticamente ao navegar
   useEffect(() => {
-    setMobileMenuOpen(false);
+    const timeoutId = window.setTimeout(() => {
+      setMobileMenuOpen(false);
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, [location.pathname, location.search]);
 
   useEffect(() => {
@@ -69,15 +98,66 @@ function App() {
       setUser(currentUser);
       setAuthLoading(false);
 
-      if (currentUser && currentUser.displayName) {
-        ensurePublicProfile(currentUser).catch((error) => {
-          console.error("Erro ao garantir perfil público:", error);
-        });
+      if (currentUser) {
+        if (currentUser.displayName) {
+          ensurePublicProfile(currentUser).catch((error) => {
+            console.error("Erro ao garantir perfil público:", error);
+          });
+        }
+
+        getPublicProfile(currentUser.uid)
+          .then((profileData) => {
+            setAvatarUrl(profileData?.photoURL || currentUser.photoURL || null);
+          })
+          .catch(() => {
+            setAvatarUrl(currentUser.photoURL || null);
+          });
+      } else {
+        setAvatarUrl(null);
       }
     });
 
     return () => unsubscribe();
   }, []);
+
+  async function handleSendPasswordReset(event) {
+    event.preventDefault();
+    const targetEmail = (resetEmail || email).trim();
+
+    if (!targetEmail) {
+      setMessage(
+        "Digite o e-mail da sua conta para enviar o link de recuperação."
+      );
+      return;
+    }
+
+    setResetSending(true);
+    setMessage("");
+
+    try {
+      auth.languageCode = "pt-BR";
+      await sendPasswordResetEmail(auth, targetEmail);
+      setMessage(
+        `Enviamos um link de redefinição de senha para ${targetEmail}. Verifique sua caixa de entrada e o spam.`
+      );
+    } catch (error) {
+      console.error("Erro ao enviar e-mail de recuperação:", error);
+      if (
+        error.code === "auth/user-not-found" ||
+        error.code === "auth/invalid-email"
+      ) {
+        setMessage("Informe um endereço de e-mail válido.");
+      } else if (error.code === "auth/too-many-requests") {
+        setMessage(
+          "Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente."
+        );
+      } else {
+        setMessage("Não foi possível enviar o e-mail de recuperação agora.");
+      }
+    } finally {
+      setResetSending(false);
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -92,6 +172,14 @@ function App() {
         setUser(loggedUser);
         setMessage("Login realizado com sucesso!");
       } else {
+        const { isStrong } = validateStrongPassword(password);
+        if (!isStrong) {
+          setMessage(
+            "Escolha uma senha forte com pelo menos 8 caracteres, letra maiúscula, minúscula, número e caractere especial."
+          );
+          return;
+        }
+
         const newUser = await registerUser(name, email, password);
 
         await createUserDocument(newUser);
@@ -107,7 +195,9 @@ function App() {
       console.error(error);
 
       if (error.code === "auth/invalid-credential") {
-        setMessage("E-mail ou senha incorretos. Confira seus dados e tente novamente.");
+        setMessage(
+          "E-mail ou senha incorretos. Confira seus dados e tente novamente."
+        );
       } else if (error.code === "auth/user-not-found") {
         setMessage("Não encontramos uma conta com esse e-mail.");
       } else if (error.code === "auth/wrong-password") {
@@ -126,6 +216,7 @@ function App() {
     try {
       await logoutUser();
       setUser(null);
+      setAvatarUrl(null);
       setMessage("");
     } catch (error) {
       setMessage("Erro ao sair: " + error.message);
@@ -140,6 +231,7 @@ function App() {
     <>
       <Header
         user={user}
+        avatarUrl={avatarUrl}
         onLogout={handleLogout}
         theme={theme}
         onToggleTheme={handleToggleTheme}
@@ -156,7 +248,7 @@ function App() {
             ) : user ? (
               <Navigate to="/" />
             ) : (
-              <main>
+              <main className="auth-page">
                 <h1>{isLogin ? "Entrar" : "Criar conta"}</h1>
 
                 <form onSubmit={handleSubmit}>
@@ -174,7 +266,10 @@ function App() {
                     type="email"
                     placeholder="E-mail"
                     value={email}
-                    onChange={(event) => setEmail(event.target.value)}
+                    onChange={(event) => {
+                      setEmail(event.target.value);
+                      if (!resetEmail) setResetEmail(event.target.value);
+                    }}
                     required
                   />
 
@@ -183,22 +278,85 @@ function App() {
                     placeholder="Senha"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
-                    minLength={6}
+                    minLength={isLogin ? 6 : 8}
                     required
                   />
+
+                  {!isLogin &&
+                    (() => {
+                      const { checks } = validateStrongPassword(password);
+                      return (
+                        <ul className="password-requirements">
+                          <li className={checks.minLength ? "is-ok" : ""}>
+                            Pelo menos 8 caracteres
+                          </li>
+                          <li className={checks.hasUpper ? "is-ok" : ""}>
+                            Uma letra maiúscula (A-Z)
+                          </li>
+                          <li className={checks.hasLower ? "is-ok" : ""}>
+                            Uma letra minúscula (a-z)
+                          </li>
+                          <li className={checks.hasNumber ? "is-ok" : ""}>
+                            Pelo menos um número (0-9)
+                          </li>
+                          <li className={checks.hasSpecial ? "is-ok" : ""}>
+                            Um caractere especial (!@#$%...)
+                          </li>
+                        </ul>
+                      );
+                    })()}
 
                   <button type="submit">
                     {isLogin ? "Entrar" : "Cadastrar"}
                   </button>
                 </form>
 
-                {message && (
-                  <p className="auth-message">{message}</p>
+                {isLogin && (
+                  <div className="forgot-password-box">
+                    <button
+                      type="button"
+                      className="forgot-password-toggle"
+                      onClick={() => {
+                        setForgotPasswordOpen((prev) => !prev);
+                        setResetEmail((prev) => prev || email);
+                        setMessage("");
+                      }}
+                    >
+                      {forgotPasswordOpen
+                        ? "Fechar recuperação de senha"
+                        : "Esqueci minha senha"}
+                    </button>
+
+                    {forgotPasswordOpen && (
+                      <form
+                        className="forgot-password-form"
+                        onSubmit={handleSendPasswordReset}
+                      >
+                        <input
+                          type="email"
+                          placeholder="E-mail para receber o link"
+                          value={resetEmail}
+                          onChange={(event) => setResetEmail(event.target.value)}
+                          required
+                        />
+                        <button type="submit" disabled={resetSending}>
+                          {resetSending
+                            ? "Enviando..."
+                            : "Enviar e-mail de recuperação"}
+                        </button>
+                      </form>
+                    )}
+                  </div>
                 )}
+
+                {message && <p className="auth-message">{message}</p>}
 
                 <Link
                   to={isLogin ? "/cadastro" : "/login"}
-                  onClick={() => setMessage("")}
+                  onClick={() => {
+                    setMessage("");
+                    setForgotPasswordOpen(false);
+                  }}
                 >
                   {isLogin ? "Cadastre-se" : "Fazer login"}
                 </Link>
@@ -219,15 +377,9 @@ function App() {
         >
           <Route path="/" element={<Home user={user} />} />
 
-          <Route
-            path="/explorar"
-            element={<ExploreClubs user={user} />}
-          />
+          <Route path="/buscar" element={<SearchResults user={user} />} />
 
-          <Route
-            path="/clube/:clubId"
-            element={<ClubDetails user={user} />}
-          />
+          <Route path="/clube/:clubId" element={<ClubDetails user={user} />} />
 
           <Route
             path="/clube/:clubId/nova-publicacao"
@@ -281,7 +433,7 @@ function App() {
             path="/perfil"
             element={
               <ProtectedRoute user={user}>
-                <Profile user={user} />
+                <Profile user={user} onAvatarChange={setAvatarUrl} />
               </ProtectedRoute>
             }
           />

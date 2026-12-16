@@ -27,6 +27,7 @@ import {
 import ClubAvatar from "../components/ClubAvatar";
 import {
   getClubPosts,
+  getAllClubPosts,
   deleteClubPost,
   togglePinPost,
   toggleFeaturePost,
@@ -202,7 +203,7 @@ function ClubDetails({ user }) {
   const [openDropdown, setOpenDropdown] = useState(null);
   const [sortAscending, setSortAscending] = useState(false);
   const [postFilter, setPostFilter] = useState("all");
-  const [localSearch, setLocalSearch] = useState(searchParams.get("q") || "");
+  const [tabSearch, setTabSearch] = useState("");
   const [membersModalOpen, setMembersModalOpen] = useState(false);
   const [aboutModalOpen, setAboutModalOpen] = useState(false);
 
@@ -212,6 +213,7 @@ function ClubDetails({ user }) {
   const [cropSrc, setCropSrc] = useState(null);
   const [photoMessage, setPhotoMessage] = useState("");
 
+  // Formulário de criação de ciclo
   const [showCreateCycleForm, setShowCreateCycleForm] = useState(false);
   const [cycleTitle, setCycleTitle] = useState("");
   const [cycleDescription, setCycleDescription] = useState("");
@@ -219,6 +221,7 @@ function ClubDetails({ user }) {
   const [cycleStartAt, setCycleStartAt] = useState("");
   const [cycleEndAt, setCycleEndAt] = useState("");
 
+  // Formulário de edição de ciclo
   const [editingCycleId, setEditingCycleId] = useState(null);
   const [editCycleTitle, setEditCycleTitle] = useState("");
   const [editCycleDescription, setEditCycleDescription] = useState("");
@@ -234,20 +237,12 @@ function ClubDetails({ user }) {
   const isAdmin = myRole === "admin";
   const isArchived = club?.status === "archived";
 
-  const urlQuery = searchParams.get("q") || "";
+  // Busca da barra superior: abrange o clube inteiro (todas as áreas e ciclos)
+  const globalClubQuery = (searchParams.get("q") || "").trim();
 
-  useEffect(() => {
-    setLocalSearch(urlQuery);
-  }, [urlQuery]);
-
-  function handleSearchInputChange(value) {
-    setLocalSearch(value);
+  function handleClearGlobalSearch() {
     const nextParams = new URLSearchParams(searchParams);
-    if (value.trim()) {
-      nextParams.set("q", value);
-    } else {
-      nextParams.delete("q");
-    }
+    nextParams.delete("q");
     setSearchParams(nextParams, { replace: true });
   }
 
@@ -270,7 +265,12 @@ function ClubDetails({ user }) {
   }, []);
 
   async function syncLikedPosts(postsList) {
-    if (user?.uid && Array.isArray(postsList) && postsList.length > 0) {
+    if (
+      user?.uid &&
+      Array.isArray(postsList) &&
+      postsList.length > 0 &&
+      typeof getUserLikedPostIds === "function"
+    ) {
       const likedSet = await getUserLikedPostIds(
         user.uid,
         postsList.map((p) => p.id)
@@ -281,9 +281,12 @@ function ClubDetails({ user }) {
     }
   }
 
-  async function loadPosts(areaType, cycleId = null) {
+  async function loadPosts(areaType, cycleId = null, searchAllClub = false) {
     try {
-      const postsList = await getClubPosts(clubId, areaType, cycleId);
+      const postsList =
+        searchAllClub && typeof getAllClubPosts === "function"
+          ? await getAllClubPosts(clubId)
+          : await getClubPosts(clubId, areaType, cycleId);
       setPosts(postsList);
       await syncLikedPosts(postsList);
     } catch (error) {
@@ -307,6 +310,7 @@ function ClubDetails({ user }) {
         setMembership(null);
         setIsMember(false);
         setPosts([]);
+        setLikedPostIds(new Set());
         setCycles([]);
         return;
       }
@@ -412,7 +416,11 @@ function ClubDetails({ user }) {
           setSearchParams(nextParams, { replace: true });
         }
 
-        const postsList = await getClubPosts(clubId, areaType, cycleId);
+        const currentTopQuery = (searchParams.get("q") || "").trim();
+        const postsList =
+          currentTopQuery && typeof getAllClubPosts === "function"
+            ? await getAllClubPosts(clubId)
+            : await getClubPosts(clubId, areaType, cycleId);
         setPosts(postsList);
         await syncLikedPosts(postsList);
       } else {
@@ -432,8 +440,18 @@ function ClubDetails({ user }) {
     setShowCreateCycleForm(false);
     setOpenDropdown(null);
     setPostFilter("all");
+    setTabSearch("");
     loadClubData();
   }, [clubId, user]);
+
+  // Quando a busca da barra superior muda, carrega todo o clube se houver termo,
+  // ou volta para os posts da aba atual se for limpa
+  useEffect(() => {
+    if (!club) return;
+    const canSeePosts = club.visibility === "public" || isMember;
+    if (!canSeePosts) return;
+    loadPosts(selectedAreaType, selectedCycleId, Boolean(globalClubQuery));
+  }, [globalClubQuery]);
 
   async function handleSelectArea(areaType, cycleId = null) {
     setSelectedAreaType(areaType);
@@ -441,6 +459,7 @@ function ClubDetails({ user }) {
     setEditingCycleId(null);
     setOpenDropdown(null);
     setPostFilter("all");
+    setTabSearch("");
     setMessage("");
 
     const nextParams = new URLSearchParams(searchParams);
@@ -452,7 +471,7 @@ function ClubDetails({ user }) {
     }
     setSearchParams(nextParams);
 
-    await loadPosts(areaType, cycleId);
+    await loadPosts(areaType, cycleId, Boolean(globalClubQuery));
   }
 
   async function handleJoin() {
@@ -485,7 +504,11 @@ function ClubDetails({ user }) {
   async function handleToggleFeature(post) {
     try {
       await toggleFeaturePost(post.id, post.isFeatured);
-      await loadPosts(selectedAreaType, selectedCycleId);
+      await loadPosts(
+        selectedAreaType,
+        selectedCycleId,
+        Boolean(globalClubQuery)
+      );
     } catch (error) {
       console.error("Erro ao destacar publicação:", error);
       setMessage("Não foi possível atualizar o destaque.");
@@ -561,7 +584,11 @@ function ClubDetails({ user }) {
 
     try {
       await deleteClubPost(post.id, clubId);
-      await loadPosts(selectedAreaType, selectedCycleId);
+      await loadPosts(
+        selectedAreaType,
+        selectedCycleId,
+        Boolean(globalClubQuery)
+      );
     } catch (error) {
       console.error("Erro ao eliminar publicação:", error);
       setMessage("Não foi possível eliminar a publicação.");
@@ -571,7 +598,11 @@ function ClubDetails({ user }) {
   async function handleTogglePin(post) {
     try {
       await togglePinPost(post.id, post.isPinned);
-      await loadPosts(selectedAreaType, selectedCycleId);
+      await loadPosts(
+        selectedAreaType,
+        selectedCycleId,
+        Boolean(globalClubQuery)
+      );
     } catch (error) {
       console.error("Erro ao fixar publicação:", error);
       setMessage("Não foi possível atualizar a publicação.");
@@ -711,8 +742,17 @@ function ClubDetails({ user }) {
     }
   }
 
+  const cycleTitleById = useMemo(() => {
+    const map = new Map();
+    for (const cy of cycles) {
+      map.set(cy.id, cy.title);
+    }
+    return map;
+  }, [cycles]);
+
   const displayedPosts = useMemo(() => {
-    const q = localSearch.trim().toLowerCase();
+    const topQ = globalClubQuery.toLowerCase();
+    const localQ = tabSearch.trim().toLowerCase();
 
     const filtered = posts.filter((post) => {
       const hasSpoiler = Boolean(post.hasSpoiler);
@@ -724,8 +764,6 @@ function ClubDetails({ user }) {
         return false;
       }
 
-      if (!q) return true;
-
       const haystack = [
         post.title || "",
         post.content || "",
@@ -736,11 +774,14 @@ function ClubDetails({ user }) {
         .join(" ")
         .toLowerCase();
 
-      return haystack.includes(q);
+      if (topQ && !haystack.includes(topQ)) return false;
+      if (localQ && !haystack.includes(localQ)) return false;
+
+      return true;
     });
 
     return sortAscending ? [...filtered].reverse() : filtered;
-  }, [posts, localSearch, postFilter, sortAscending, user]);
+  }, [posts, globalClubQuery, tabSearch, postFilter, sortAscending, user]);
 
   const relevantMembers = useMemo(() => {
     if (!Array.isArray(members) || members.length === 0) return [];
@@ -798,6 +839,13 @@ function ClubDetails({ user }) {
     club.format === "cycles"
       ? getCycleTimelineInfo(activeCycle, upcomingCycles)
       : null;
+
+  const currentAreaLabel =
+    club.format === "cycles"
+      ? selectedAreaType === "general"
+        ? "Assuntos gerais"
+        : selectedCycle?.title || "Ciclo"
+      : "Publicações";
 
   return (
     <main className="club-details">
@@ -1160,12 +1208,13 @@ function ClubDetails({ user }) {
                             onClick={() => handleSelectArea("cycle", cycle.id)}
                           >
                             <div className="editorial-dropdown-item-main">
-                              {cycle.coverImageUrl &&
+                              {getCycleCoverSrc(cycle) &&
                                 !brokenCoverIds[cycle.id] && (
                                   <img
-                                    src={cycle.coverImageUrl}
+                                    src={getCycleCoverSrc(cycle)}
                                     alt=""
                                     className="editorial-dropdown-thumb"
+                                    referrerPolicy="no-referrer"
                                     onError={() => markCoverAsBroken(cycle.id)}
                                   />
                                 )}
@@ -1237,6 +1286,7 @@ function ClubDetails({ user }) {
                     <img
                       src={cycleCoverImageUrl.trim()}
                       alt="Prévia da capa do ciclo"
+                      referrerPolicy="no-referrer"
                       onError={(event) => {
                         event.currentTarget.style.display = "none";
                       }}
@@ -1332,6 +1382,7 @@ function ClubDetails({ user }) {
                       <img
                         src={editCycleCoverImageUrl.trim()}
                         alt="Prévia da capa do ciclo"
+                        referrerPolicy="no-referrer"
                         onError={(event) => {
                           event.currentTarget.style.display = "none";
                         }}
@@ -1513,13 +1564,15 @@ function ClubDetails({ user }) {
           </div>
         </div>
 
-        {/* Layout de duas colunas no desktop */}
+        {/* Layout de duas colunas no desktop: Feed + Busca/Filtros | Lateral Direita */}
         <div className="editorial-workspace-grid">
           <section className="club-posts-section">
             <div className="club-posts-heading">
               <div className="feed-title-group">
                 <h2>
-                  {club.format === "cycles"
+                  {globalClubQuery
+                    ? "Resultados no clube inteiro"
+                    : club.format === "cycles"
                     ? selectedAreaType === "general"
                       ? "Assuntos gerais"
                       : "Publicações do ciclo"
@@ -1546,20 +1599,32 @@ function ClubDetails({ user }) {
               )}
             </div>
 
+            {globalClubQuery && (
+              <div className="feed-global-banner">
+                <span>
+                  Buscando em todo o clube por{" "}
+                  <strong>&ldquo;{globalClubQuery}&rdquo;</strong>
+                </span>
+                <button type="button" onClick={handleClearGlobalSearch}>
+                  Voltar para {currentAreaLabel}
+                </button>
+              </div>
+            )}
+
             {canSeePosts && (
               <div className="feed-toolbar">
                 <div className="feed-search-box">
                   <input
                     type="text"
-                    value={localSearch}
-                    onChange={(e) => handleSearchInputChange(e.target.value)}
-                    placeholder={`Buscar publicações em ${club.name} (título, autor, #tag)...`}
+                    value={tabSearch}
+                    onChange={(e) => setTabSearch(e.target.value)}
+                    placeholder={`Filtrar em "${currentAreaLabel}" (título, autor, #tag)...`}
                   />
-                  {localSearch && (
+                  {tabSearch && (
                     <button
                       type="button"
                       className="feed-search-clear"
-                      onClick={() => handleSearchInputChange("")}
+                      onClick={() => setTabSearch("")}
                     >
                       ×
                     </button>
@@ -1596,7 +1661,7 @@ function ClubDetails({ user }) {
               </p>
             ) : displayedPosts.length === 0 ? (
               <p className="posts-empty">
-                {localSearch || postFilter !== "all"
+                {globalClubQuery || tabSearch || postFilter !== "all"
                   ? "Nenhuma publicação corresponde aos filtros atuais."
                   : "Ainda não há publicações nesta área."}
               </p>
@@ -1614,6 +1679,11 @@ function ClubDetails({ user }) {
                   );
 
                   const hasPostSpoiler = Boolean(post.hasSpoiler);
+
+                  const areaOriginLabel =
+                    post.areaType === "cycle"
+                      ? cycleTitleById.get(post.cycleId) || "Ciclo"
+                      : "# Geral";
 
                   return (
                     <article className="club-post-card" key={post.id}>
@@ -1654,10 +1724,14 @@ function ClubDetails({ user }) {
 
                         <div className="post-header-right">
                           <div className="post-status-labels">
-                            {post.isPinned && (
-                              <span className="post-pinned-label">
-                                Fixada
+                            {globalClubQuery && club.format === "cycles" && (
+                              <span className="post-area-badge">
+                                {areaOriginLabel}
                               </span>
+                            )}
+
+                            {post.isPinned && (
+                              <span className="post-pinned-label">Fixada</span>
                             )}
 
                             {post.isFeatured && (
@@ -2037,7 +2111,7 @@ function ClubDetails({ user }) {
           </div>
         )}
 
-        {/* Modal "Sobre o clube" */}
+        {/* Modal "Sobre o clube" (especialmente útil no mobile) */}
         {aboutModalOpen && (
           <div
             className="ec-modal-backdrop"

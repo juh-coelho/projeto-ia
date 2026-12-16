@@ -1,7 +1,10 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import * as clubService from "../services/clubService";
-import * as postService from "../services/postService";
+import {
+  searchAccessiblePosts,
+  getUserLikedPostIds
+} from "../services/postService";
 import FormattedContent from "../components/FormattedContent";
 import LikeButton from "../components/LikeButton";
 import "./Home.css";
@@ -37,6 +40,9 @@ function getInitials(name = "") {
 }
 
 function Home({ user }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchQuery = searchParams.get("q") || "";
+
   const [clubs, setClubs] = useState([]);
   const [cycleHighlights, setCycleHighlights] = useState([]);
   const [feedPosts, setFeedPosts] = useState([]);
@@ -134,64 +140,32 @@ function Home({ user }) {
           setCycleHighlights([]);
         }
 
-        const targetClubs = allowedClubs.slice(0, 6);
+        const posts =
+          typeof searchAccessiblePosts === "function"
+            ? await searchAccessiblePosts(
+                allowedClubs,
+                searchQuery,
+                user?.uid,
+                12
+              )
+            : [];
+
+        if (active) {
+          setFeedPosts(posts);
+        }
 
         if (
-          typeof postService.getClubPosts === "function" &&
-          targetClubs.length > 0
+          user?.uid &&
+          Array.isArray(posts) &&
+          posts.length > 0 &&
+          typeof getUserLikedPostIds === "function"
         ) {
-          const collected = [];
-
-          for (const c of targetClubs) {
-            try {
-              const posts = await postService.getClubPosts(
-                c.id,
-                "general",
-                null
-              );
-              if (Array.isArray(posts)) {
-                posts.slice(0, 4).forEach((p) => {
-                  if (!user && c.visibility !== "public") return;
-                  collected.push({
-                    ...p,
-                    clubId: c.id,
-                    clubName: c.name,
-                    clubVisibility: c.visibility
-                  });
-                });
-              }
-            } catch {
-              // Ignora falhas individuais de consulta
-            }
-          }
-
-          collected.sort((a, b) => {
-            const da = toDateObj(a.createdAt)?.getTime() || 0;
-            const db = toDateObj(b.createdAt)?.getTime() || 0;
-            return db - da;
-          });
-
-          const topPosts = collected.slice(0, 12);
-
-          if (active) {
-            setFeedPosts(topPosts);
-          }
-
-          if (
-            user?.uid &&
-            topPosts.length > 0 &&
-            typeof postService.getUserLikedPostIds === "function"
-          ) {
-            const likedSet = await postService.getUserLikedPostIds(
-              user.uid,
-              topPosts.map((p) => p.id)
-            );
-            if (active) setLikedPostIds(likedSet);
-          } else if (active) {
-            setLikedPostIds(new Set());
-          }
+          const likedSet = await getUserLikedPostIds(
+            user.uid,
+            posts.map((p) => p.id)
+          );
+          if (active) setLikedPostIds(likedSet);
         } else if (active) {
-          setFeedPosts([]);
           setLikedPostIds(new Set());
         }
       } catch (error) {
@@ -206,7 +180,7 @@ function Home({ user }) {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, searchQuery]);
 
   const filteredPosts = useMemo(() => {
     return feedPosts.filter((post) => {
@@ -220,11 +194,27 @@ function Home({ user }) {
   }, [feedPosts, feedFilter, user]);
 
   const suggestedClubs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     const pool = user
       ? clubs
       : clubs.filter((c) => c.visibility === "public");
-    return pool.slice(0, 4);
-  }, [clubs, user]);
+
+    const filtered = q
+      ? pool.filter((c) =>
+          `${c.name || ""} ${c.category || ""} ${c.description || ""}`
+            .toLowerCase()
+            .includes(q)
+        )
+      : pool;
+
+    return filtered.slice(0, 4);
+  }, [clubs, user, searchQuery]);
+
+  function handleClearQuery() {
+    const next = new URLSearchParams(searchParams);
+    next.delete("q");
+    setSearchParams(next, { replace: true });
+  }
 
   return (
     <main className="ec-home">
@@ -258,9 +248,26 @@ function Home({ user }) {
       <div className="ec-home-grid">
         <section className="ec-home-feed">
           <div className="ec-home-section-head">
-            <h2>
-              {user ? "Publicações recentes" : "Publicações de clubes públicos"}
-            </h2>
+            <div>
+              <h2>
+                {user
+                  ? "Publicações recentes"
+                  : "Publicações de clubes públicos"}
+              </h2>
+              {searchQuery.trim() && (
+                <p className="ec-home-search-hint">
+                  Filtrando por <strong>&ldquo;{searchQuery.trim()}&rdquo;</strong>{" "}
+                  ·{" "}
+                  <button
+                    type="button"
+                    className="ec-home-inline-clear"
+                    onClick={handleClearQuery}
+                  >
+                    Limpar busca
+                  </button>
+                </p>
+              )}
+            </div>
 
             {feedPosts.length > 0 && (
               <div className="ec-home-filter-pills">
@@ -288,15 +295,42 @@ function Home({ user }) {
             <p className="ec-home-empty">Carregando publicações...</p>
           ) : filteredPosts.length === 0 ? (
             <div className="ec-home-empty">
-              <h3>Nenhuma publicação encontrada por aqui</h3>
+              <h3>
+                {searchQuery.trim()
+                  ? "Nenhuma publicação corresponde à busca"
+                  : "Nenhuma publicação encontrada por aqui"}
+              </h3>
               <p>
-                {user
+                {searchQuery.trim()
+                  ? "Tente outro termo ou busque em todos os clubes e pessoas."
+                  : user
                   ? "Entre em clubes ou explore novas comunidades para ver mais publicações no seu feed."
                   : "Ainda não há publicações em clubes públicos no momento."}
               </p>
-              <Link to="/explorar" className="ec-hero-btn-primary">
-                Explorar clubes
-              </Link>
+              <div className="ec-home-empty-actions">
+                {searchQuery.trim() && (
+                  <>
+                    <Link
+                      to={`/buscar?q=${encodeURIComponent(searchQuery.trim())}`}
+                      className="ec-hero-btn-primary"
+                    >
+                      Buscar em tudo
+                    </Link>
+                    <button
+                      type="button"
+                      className="ec-hero-btn-secondary"
+                      onClick={handleClearQuery}
+                    >
+                      Limpar busca
+                    </button>
+                  </>
+                )}
+                {!searchQuery.trim() && (
+                  <Link to="/explorar" className="ec-hero-btn-primary">
+                    Explorar clubes
+                  </Link>
+                )}
+              </div>
             </div>
           ) : (
             <div className="ec-home-posts-list">
@@ -437,7 +471,9 @@ function Home({ user }) {
                       <strong>{item.cycleTitle}</strong>
                       <span>{item.clubName}</span>
                       <small
-                        className={item.type === "upcoming" ? "is-upcoming" : ""}
+                        className={
+                          item.type === "upcoming" ? "is-upcoming" : ""
+                        }
                       >
                         {item.type === "active"
                           ? item.remainingDays === 0
