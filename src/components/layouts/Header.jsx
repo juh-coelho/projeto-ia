@@ -31,13 +31,20 @@ function Header({
 
   const clubMatch = location.pathname.match(/^\/clube\/([^/]+)/);
   const currentClubId = clubMatch ? clubMatch[1] : null;
+  const isExplorePage = location.pathname === "/explorar";
+  const isHomePage = location.pathname === "/";
 
   useEffect(() => {
     let cancelled = false;
 
     if (!currentClubId) {
-      setActiveClubName("");
-      return;
+      const timeoutId = window.setTimeout(() => {
+        if (!cancelled) setActiveClubName("");
+      }, 0);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timeoutId);
+      };
     }
 
     getClubById(currentClubId)
@@ -56,11 +63,18 @@ function Header({
   }, [currentClubId]);
 
   useEffect(() => {
-    setSearchValue(searchParams.get("q") || "");
+    const nextQ = searchParams.get("q") || "";
+    const timeoutId = window.setTimeout(() => {
+      setSearchValue(nextQ);
+    }, 0);
+    return () => window.clearTimeout(timeoutId);
   }, [location.pathname, searchParams]);
 
   useEffect(() => {
-    setMenuOpen(false);
+    const timeoutId = window.setTimeout(() => {
+      setMenuOpen(false);
+    }, 0);
+    return () => window.clearTimeout(timeoutId);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -78,7 +92,7 @@ function Header({
     const value = event.target.value;
     setSearchValue(value);
 
-    if (currentClubId || location.pathname === "/explorar") {
+    if (currentClubId || isExplorePage || isHomePage) {
       const nextParams = new URLSearchParams(searchParams);
       if (value.trim()) {
         nextParams.set("q", value);
@@ -90,28 +104,28 @@ function Header({
   }
 
   function handleSearchSubmit(e) {
-  e.preventDefault();
-  const trimmed = searchValue.trim();
+    e.preventDefault();
+    const trimmed = searchValue.trim();
 
-  if (isClubPage || isExplorePage || location.pathname === "/") {
-    if (trimmed) {
-      navigate(`${location.pathname}?q=${encodeURIComponent(trimmed)}`);
-    } else {
-      navigate(location.pathname);
+    if (currentClubId || isExplorePage || isHomePage) {
+      if (trimmed) {
+        navigate(`${location.pathname}?q=${encodeURIComponent(trimmed)}`);
+      } else {
+        navigate(location.pathname);
+      }
+      return;
     }
-    return;
-  }
 
-  if (trimmed) {
-    navigate(`/buscar?q=${encodeURIComponent(trimmed)}`);
-  } else {
-    navigate("/buscar");
+    if (trimmed) {
+      navigate(`/buscar?q=${encodeURIComponent(trimmed)}`);
+    } else {
+      navigate("/buscar");
+    }
   }
-}
 
   function handleClearSearch() {
     setSearchValue("");
-    if (currentClubId || location.pathname === "/explorar") {
+    if (currentClubId || isExplorePage || isHomePage) {
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete("q");
       setSearchParams(nextParams, { replace: true });
@@ -332,27 +346,6 @@ function Header({
                 Cadastrar
               </Link>
             </div>
-          )}
-        </div>
-
-        {/* Conteúdo da branch main (cabeçalho antigo) */}
-        <nav className="header-nav">
-          <Link to="/">Início</Link>
-          <Link to="/explorar">Explorar clubes</Link>
-          <Link to="/pessoas">Pessoas</Link>
-        </nav>
-
-        <div className="header-user">
-          {user ? (
-            <>
-              <Link to="/perfil">Meu perfil</Link>
-              <button onClick={onLogout}>Sair</button>
-            </>
-          ) : (
-            <>
-              <Link to="/login">Entrar</Link>
-              <Link to="/cadastro">Cadastrar</Link>
-            </>
           )}
         </div>
       </div>
