@@ -40,8 +40,6 @@ function getDateValue(value) {
   return value?.toMillis?.() || 0;
 }
 
-// Publicação fixada primeiro, depois destacadas e, por fim,
-// as publicações comuns mais recentes.
 function sortPosts(posts) {
   return [...posts].sort((a, b) => {
     if (Boolean(a.isPinned) !== Boolean(b.isPinned)) {
@@ -88,8 +86,6 @@ function getPostAreaData(post) {
   };
 }
 
-// Substitui o nome salvo no registro pelo nome público atual do autor
-// e anexa a foto de perfil atual (authorPhotoURL).
 async function withCurrentAuthorNames(
   items,
   idField,
@@ -190,7 +186,6 @@ export async function getClubPost(postId) {
   return postWithName;
 }
 
-// Criar publicação vinculada à área escolhida.
 export async function createClubPost(clubId, user, postData) {
   const title = postData.title?.trim();
   const content = postData.content?.trim();
@@ -263,6 +258,7 @@ export async function createClubPost(clubId, user, postData) {
     hasSpoiler,
     spoilerDescription,
     hasImage: Boolean(image),
+    likesCount: 0,
     isPinned: false,
     isFeatured: false,
     featuredAt: null,
@@ -276,7 +272,6 @@ export async function createClubPost(clubId, user, postData) {
   return postRef.id;
 }
 
-// Excluir publicação, comentários e compartilhamentos relacionados.
 export async function deleteClubPost(postId, clubId) {
   const postRef = doc(db, "posts", postId);
   const postSnapshot = await getDoc(postRef);
@@ -331,14 +326,92 @@ export async function deleteClubPost(postId, clubId) {
     await deleteDoc(doc(db, "sharedPosts", share.id));
   }
 
-  // A imagem é apagada antes da publicação, pois a regra de exclusão
-  // da imagem consulta o autor da publicação.
+  const likesQuery = query(
+    collection(db, "postLikes"),
+    where("postId", "==", postId)
+  );
+
+  const likesSnapshot = await getDocs(likesQuery);
+
+  for (const likeDoc of likesSnapshot.docs) {
+    await deleteDoc(doc(db, "postLikes", likeDoc.id));
+  }
+
   await deletePostImage(postId);
 
   await deleteDoc(postRef);
 }
 
-// Fixar ou desafixar uma publicação.
+// ----------------------------------------
+// CURTIDAS (LIKES)
+// ----------------------------------------
+
+export async function togglePostLike(postId, clubId, userId) {
+  if (!userId) {
+    throw new Error("Faça login para curtir publicações.");
+  }
+
+  const postRef = doc(db, "posts", postId);
+  const likeRef = doc(db, "postLikes", `${postId}_${userId}`);
+
+  return runTransaction(db, async (transaction) => {
+    const [postSnap, likeSnap] = await Promise.all([
+      transaction.get(postRef),
+      transaction.get(likeRef)
+    ]);
+
+    if (!postSnap.exists()) {
+      throw new Error("Publicação não encontrada.");
+    }
+
+    const currentLikes = Math.max(0, Number(postSnap.data().likesCount) || 0);
+
+    if (likeSnap.exists()) {
+      const nextLikes = Math.max(0, currentLikes - 1);
+      transaction.delete(likeRef);
+      transaction.update(postRef, { likesCount: nextLikes });
+      return { liked: false, likesCount: nextLikes };
+    } else {
+      const nextLikes = currentLikes + 1;
+      transaction.set(likeRef, {
+        postId,
+        clubId: clubId || postSnap.data().clubId,
+        userId,
+        createdAt: serverTimestamp()
+      });
+      transaction.update(postRef, { likesCount: nextLikes });
+      return { liked: true, likesCount: nextLikes };
+    }
+  });
+}
+
+export async function hasUserLikedPost(postId, userId) {
+  if (!userId || !postId) return false;
+
+  try {
+    const likeSnap = await getDoc(doc(db, "postLikes", `${postId}_${userId}`));
+    return likeSnap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export async function getUserLikedPostIds(userId, postIds = []) {
+  if (!userId || !Array.isArray(postIds) || postIds.length === 0) {
+    return new Set();
+  }
+
+  const uniqueIds = [...new Set(postIds)];
+  const checks = await Promise.all(
+    uniqueIds.map(async (postId) => {
+      const liked = await hasUserLikedPost(postId, userId);
+      return liked ? postId : null;
+    })
+  );
+
+  return new Set(checks.filter(Boolean));
+}
+
 export async function togglePinPost(postId, isPinned) {
   const postRef = doc(db, "posts", postId);
 
@@ -436,7 +509,6 @@ export async function togglePinPost(postId, isPinned) {
   });
 }
 
-// Destacar ou retirar destaque de uma publicação.
 export async function toggleFeaturePost(postId, isFeatured) {
   const postRef = doc(db, "posts", postId);
 

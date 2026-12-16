@@ -30,13 +30,15 @@ import {
   getAllClubPosts,
   deleteClubPost,
   togglePinPost,
-  toggleFeaturePost
+  toggleFeaturePost,
+  getUserLikedPostIds
 } from "../services/postService";
 
 import "./ClubPosts.css";
 
 import PostOptionsMenu from "../components/PostOptionsMenu";
 import FormattedContent from "../components/FormattedContent";
+import LikeButton from "../components/LikeButton";
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
@@ -192,6 +194,7 @@ function ClubDetails({ user }) {
   const [hasPendingRequest, setHasPendingRequest] = useState(false);
 
   const [posts, setPosts] = useState([]);
+  const [likedPostIds, setLikedPostIds] = useState(() => new Set());
   const [cycles, setCycles] = useState([]);
 
   const [selectedAreaType, setSelectedAreaType] = useState("general");
@@ -261,6 +264,23 @@ function ClubDetails({ user }) {
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
+  async function syncLikedPosts(postsList) {
+    if (
+      user?.uid &&
+      Array.isArray(postsList) &&
+      postsList.length > 0 &&
+      typeof getUserLikedPostIds === "function"
+    ) {
+      const likedSet = await getUserLikedPostIds(
+        user.uid,
+        postsList.map((p) => p.id)
+      );
+      setLikedPostIds(likedSet);
+    } else {
+      setLikedPostIds(new Set());
+    }
+  }
+
   async function loadPosts(areaType, cycleId = null, searchAllClub = false) {
     try {
       const postsList =
@@ -268,9 +288,11 @@ function ClubDetails({ user }) {
           ? await getAllClubPosts(clubId)
           : await getClubPosts(clubId, areaType, cycleId);
       setPosts(postsList);
+      await syncLikedPosts(postsList);
     } catch (error) {
       console.error("Erro ao carregar publicações:", error);
       setPosts([]);
+      setLikedPostIds(new Set());
       setMessage("Não foi possível carregar as publicações.");
     }
   }
@@ -288,6 +310,7 @@ function ClubDetails({ user }) {
         setMembership(null);
         setIsMember(false);
         setPosts([]);
+        setLikedPostIds(new Set());
         setCycles([]);
         return;
       }
@@ -399,8 +422,10 @@ function ClubDetails({ user }) {
             ? await getAllClubPosts(clubId)
             : await getClubPosts(clubId, areaType, cycleId);
         setPosts(postsList);
+        await syncLikedPosts(postsList);
       } else {
         setPosts([]);
+        setLikedPostIds(new Set());
       }
     } catch (error) {
       console.error("Erro ao carregar clube:", error);
@@ -1546,7 +1571,7 @@ function ClubDetails({ user }) {
               <div className="feed-title-group">
                 <h2>
                   {globalClubQuery
-                    ? `Resultados no clube inteiro`
+                    ? "Resultados no clube inteiro"
                     : club.format === "cycles"
                     ? selectedAreaType === "general"
                       ? "Assuntos gerais"
@@ -1771,13 +1796,49 @@ function ClubDetails({ user }) {
                             ))}
                           </div>
                         )}
+                      </Link>
 
-                        <small className="post-open-label">
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          marginTop: "10px",
+                          gap: "12px"
+                        }}
+                      >
+                        <LikeButton
+                          postId={post.id}
+                          clubId={clubId}
+                          user={user}
+                          initialLiked={likedPostIds.has(post.id)}
+                          initialCount={post.likesCount || 0}
+                          onChange={({ liked, likesCount }) => {
+                            setLikedPostIds((prev) => {
+                              const next = new Set(prev);
+                              if (liked) next.add(post.id);
+                              else next.delete(post.id);
+                              return next;
+                            });
+                            setPosts((prev) =>
+                              prev.map((item) =>
+                                item.id === post.id
+                                  ? { ...item, likesCount }
+                                  : item
+                              )
+                            );
+                          }}
+                        />
+
+                        <Link
+                          to={`/clube/${clubId}/post/${post.id}`}
+                          className="post-open-label"
+                        >
                           {hasPostSpoiler
                             ? "Publicação com spoiler — abrir para ver aviso →"
                             : "Abrir publicação →"}
-                        </small>
-                      </Link>
+                        </Link>
+                      </div>
                     </article>
                   );
                 })}
