@@ -1,12 +1,19 @@
-
 import {
   doc,
   setDoc,
   getDoc,
+  updateDoc,
+  deleteDoc,
   serverTimestamp
 } from "firebase/firestore";
 
-import { db } from "../firebase";
+import { updateProfile } from "firebase/auth";
+
+import { auth, db } from "../firebase";
+import {
+  MAX_AVATAR_LENGTH,
+  MAX_BANNER_LENGTH
+} from "../utils/imageUtils";
 
 // Criar documento privado e perfil público no cadastro
 export async function createUserDocument(user) {
@@ -53,4 +60,146 @@ export async function getPublicProfile(userId) {
     id: profileSnapshot.id,
     ...profileSnapshot.data()
   };
+}
+
+// Buscar documento privado do usuário (e-mail, data de cadastro)
+export async function getUserDocument(userId) {
+  const userSnapshot = await getDoc(doc(db, "users", userId));
+
+  if (!userSnapshot.exists()) {
+    return null;
+  }
+
+  return {
+    id: userSnapshot.id,
+    ...userSnapshot.data()
+  };
+}
+
+// Atualizar o nome do usuário logado no Auth, em users e em publicProfiles
+export async function updateUserName(newName) {
+  const currentUser = auth.currentUser;
+
+  if (!currentUser) {
+    throw new Error("Nenhum usuário autenticado.");
+  }
+
+  const name = newName.trim();
+
+  if (!name) {
+    throw new Error("O nome não pode ficar vazio.");
+  }
+
+  await updateProfile(currentUser, { displayName: name });
+
+  await updateDoc(doc(db, "users", currentUser.uid), { name });
+
+  // setDoc com merge cria o perfil público caso ele ainda não exista
+  await setDoc(
+    doc(db, "publicProfiles", currentUser.uid),
+    { name },
+    { merge: true }
+  );
+
+  return name;
+}
+
+// Nome exibido publicamente: @username, se existir; senão, o nome.
+// Retorna o fallback se o perfil não existir ou não puder ser lido.
+export async function getPublicDisplayName(userId, fallback = "Usuário") {
+  if (!userId) return fallback;
+
+  try {
+    const profile = await getPublicProfile(userId);
+
+    if (profile?.username) {
+      return `@${profile.username.replace(/^@/, "")}`;
+    }
+
+    return profile?.name || fallback;
+  } catch (error) {
+    console.error("Erro ao buscar nome público:", error);
+    return fallback;
+  }
+}
+
+// ----------------------------------------
+// IMAGENS DO PERFIL
+// ----------------------------------------
+
+function getCurrentUserOrThrow() {
+  const currentUser = auth.currentUser;
+
+  if (!currentUser) {
+    throw new Error("Nenhum usuário autenticado.");
+  }
+
+  return currentUser;
+}
+
+function assertValidImage(dataUrl, maxLength) {
+  if (
+    typeof dataUrl !== "string" ||
+    !dataUrl.startsWith("data:image/jpeg;base64,")
+  ) {
+    throw new Error("Imagem inválida.");
+  }
+
+  if (dataUrl.length > maxLength) {
+    throw new Error("A imagem ficou grande demais.");
+  }
+}
+
+// Salvar a foto de perfil (pequena) no perfil público.
+export async function updateUserAvatar(dataUrl) {
+  const currentUser = getCurrentUserOrThrow();
+
+  assertValidImage(dataUrl, MAX_AVATAR_LENGTH);
+
+  await ensurePublicProfile(currentUser);
+
+  await updateDoc(doc(db, "publicProfiles", currentUser.uid), {
+    photoURL: dataUrl
+  });
+}
+
+// Remover a foto de perfil.
+export async function removeUserAvatar() {
+  const currentUser = getCurrentUserOrThrow();
+
+  await ensurePublicProfile(currentUser);
+
+  await updateDoc(doc(db, "publicProfiles", currentUser.uid), {
+    photoURL: null
+  });
+}
+
+// Buscar o banner do perfil (guardado à parte, por ser uma imagem maior).
+export async function getProfileBanner(userId) {
+  const snapshot = await getDoc(doc(db, "profileBanners", userId));
+
+  if (!snapshot.exists()) {
+    return null;
+  }
+
+  return snapshot.data().image || null;
+}
+
+// Salvar o banner do perfil.
+export async function updateProfileBanner(dataUrl) {
+  const currentUser = getCurrentUserOrThrow();
+
+  assertValidImage(dataUrl, MAX_BANNER_LENGTH);
+
+  await setDoc(doc(db, "profileBanners", currentUser.uid), {
+    image: dataUrl,
+    updatedAt: serverTimestamp()
+  });
+}
+
+// Remover o banner do perfil.
+export async function removeProfileBanner() {
+  const currentUser = getCurrentUserOrThrow();
+
+  await deleteDoc(doc(db, "profileBanners", currentUser.uid));
 }

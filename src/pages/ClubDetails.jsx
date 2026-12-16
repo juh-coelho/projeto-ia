@@ -9,8 +9,19 @@ import {
   requestToJoinClub,
   hasPendingJoinRequest,
   joinPublicClub,
-  leaveClub
+  leaveClub,
+  updateClubPhoto
 } from "../services/clubService";
+
+import ImageCropper from "../components/common/ImageCropper";
+import {
+  ACCEPTED_IMAGE_TYPES,
+  AVATAR_OUTPUT,
+  MAX_AVATAR_LENGTH,
+  readFileAsDataUrl,
+  validateImageFile
+} from "../utils/imageUtils";
+import ClubAvatar from "../components/ClubAvatar";
 
 import { getClubPosts } from "../services/postService";
 
@@ -55,6 +66,8 @@ function ClubDetails({ user }) {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [cropSrc, setCropSrc] = useState(null);
+  const [photoMessage, setPhotoMessage] = useState("");
 
   const isCreator = Boolean(user && club?.creatorId === user.uid);
   const myRole = isCreator ? "admin" : membership?.role;
@@ -169,6 +182,46 @@ function ClubDetails({ user }) {
     }
   }
 
+  async function handlePhotoChange(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setPhotoMessage("");
+
+    try {
+      validateImageFile(file);
+      setCropSrc(await readFileAsDataUrl(file));
+    } catch (error) {
+      setPhotoMessage(error.message);
+    }
+  }
+
+  async function handleCropConfirm(dataUrl) {
+    try {
+      await updateClubPhoto(clubId, dataUrl);
+      setClub((current) => ({ ...current, photoURL: dataUrl }));
+      setPhotoMessage("Foto do clube atualizada.");
+      setCropSrc(null);
+    } catch (error) {
+      console.error("Erro ao salvar foto:", error);
+      throw new Error("Não foi possível salvar a imagem. Tente novamente.");
+    }
+  }
+
+  async function handleRemovePhoto() {
+    setPhotoMessage("");
+
+    try {
+      await updateClubPhoto(clubId, null);
+      setClub((current) => ({ ...current, photoURL: null }));
+      setPhotoMessage("Foto do clube removida.");
+    } catch (error) {
+      console.error("Erro ao remover foto:", error);
+      setPhotoMessage("Não foi possível remover a foto.");
+    }
+  }
+
   async function handleDeletePost(post) {
   if (!window.confirm(
     "Tem certeza de que deseja excluir esta publicação e seus comentários?"
@@ -219,6 +272,33 @@ async function handleTogglePin(post) {
           <span>{club.visibility === "public" ? "Público" : "Privado"}</span>
           <span>{club.format === "forum" ? "Fórum" : "Por ciclos"}</span>
         </div>
+
+        <ClubAvatar name={club.name} photoURL={club.photoURL} size={96} />
+
+        {isAdmin && (
+          <div>
+            <label>
+              Alterar foto:{" "}
+              <input
+                type="file"
+                accept={ACCEPTED_IMAGE_TYPES}
+                onChange={handlePhotoChange}
+                disabled={actionLoading}
+              />
+            </label>
+
+            {club.photoURL && (
+              <button
+                onClick={handleRemovePhoto}
+                disabled={actionLoading}
+              >
+                Remover foto
+              </button>
+            )}
+          </div>
+        )}
+
+        {photoMessage && <p role="status">{photoMessage}</p>}
 
         <h1>{club.name}</h1>
         <p>{club.description}</p>
@@ -406,6 +486,19 @@ async function handleTogglePin(post) {
           </div>
         )}
       </section>
+
+      {cropSrc && (
+        <ImageCropper
+          imageSrc={cropSrc}
+          aspect={1}
+          output={AVATAR_OUTPUT}
+          maxLength={MAX_AVATAR_LENGTH}
+          cropShape="rect"
+          title="Recortar foto do clube"
+          onConfirm={handleCropConfirm}
+          onCancel={() => setCropSrc(null)}
+        />
+      )}
     </main>
   );
 }
