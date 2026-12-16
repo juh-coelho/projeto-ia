@@ -9,7 +9,8 @@ import {
   removeUserAvatar,
   getProfileBanner,
   updateProfileBanner,
-  removeProfileBanner
+  removeProfileBanner,
+  getFollowCounts
 } from "../services/userService";
 
 import { getUserClubs } from "../services/clubService";
@@ -39,6 +40,7 @@ function formatDate(timestamp) {
 function Profile({ user }) {
   const [profile, setProfile] = useState(null);
   const [userDoc, setUserDoc] = useState(null);
+  const [counts, setCounts] = useState({ followers: 0, following: 0 });
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -63,15 +65,17 @@ function Profile({ user }) {
 
     async function loadData() {
       try {
-        const [publicProfile, privateDoc] = await Promise.all([
+        const [publicProfile, privateDoc, followCounts] = await Promise.all([
           getPublicProfile(user.uid),
-          getUserDocument(user.uid)
+          getUserDocument(user.uid),
+          getFollowCounts(user.uid)
         ]);
 
         if (!active) return;
 
         setProfile(publicProfile);
         setUserDoc(privateDoc);
+        setCounts(followCounts);
         setName(
           publicProfile?.name || user.displayName || ""
         );
@@ -308,6 +312,12 @@ function Profile({ user }) {
         <div>
           <h1>{savedName}</h1>
           <p>{userDoc?.email || user.email}</p>
+          <p>
+            <strong>{counts.followers}</strong>{" "}
+            {counts.followers === 1 ? "seguidor" : "seguidores"}
+            {" • "}
+            <strong>{counts.following}</strong> seguindo
+          </p>
           <p>
             Membro desde {formatDate(userDoc?.createdAt || profile?.createdAt)}
           </p>

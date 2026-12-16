@@ -24,6 +24,8 @@ import ClubDetails from "./pages/ClubDetails";
 import ManageRequests from "./pages/ManageRequests";
 import PostDetails from "./pages/PostDetails";
 import Profile from "./pages/Profile";
+import PublicProfile from "./pages/PublicProfile";
+import People from "./pages/People";
 
 import "./App.css";
 
@@ -215,7 +217,7 @@ function App() {
             />
           }
         >
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={<Home user={user} />} />
 
           <Route
             path="/explorar"
@@ -285,17 +287,13 @@ function App() {
           />
 
           <Route
+            path="/usuario/:userId"
+            element={<PublicProfile user={user} />}
+          />
+
+          <Route
             path="/pessoas"
-            element={
-              <main className="club-details">
-                <div className="editorial-shell">
-                  <h1>Pessoas</h1>
-                  <p className="editorial-state">
-                    Diretório de membros da comunidade em breve.
-                  </p>
-                </div>
-              </main>
-            }
+            element={<People user={user} />}
           />
         </Route>
       </Routes>

@@ -15,12 +15,6 @@ function toDateObj(timestamp) {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function formatDate(timestamp) {
-  const date = toDateObj(timestamp);
-  if (!date) return "Em breve";
-  return date.toLocaleDateString("pt-BR");
-}
-
 function formatDateTime(timestamp) {
   const date = toDateObj(timestamp);
   if (!date) return "Agora mesmo";
@@ -67,19 +61,20 @@ function Home({ user }) {
         if (!active) return;
         setClubs(visibleClubs);
 
-        // Regra estrita de visibilidade:
-        // - Deslogado: SOMENTE clubes públicos
-        // - Logado: clubes onde o usuário é membro + clubes públicos
         const allowedClubs = visibleClubs.filter((c) =>
-          user ? Boolean(c.isMember) || c.visibility === "public" : c.visibility === "public"
+          user
+            ? Boolean(c.isMember) || c.visibility === "public"
+            : c.visibility === "public"
         );
 
-        // Ciclos na lateral (apenas para usuário logado)
         const cycleClubs = user
           ? allowedClubs.filter((c) => c.format === "cycles").slice(0, 6)
           : [];
 
-        if (typeof clubService.getClubCycles === "function" && cycleClubs.length > 0) {
+        if (
+          typeof clubService.getClubCycles === "function" &&
+          cycleClubs.length > 0
+        ) {
           const now = new Date();
           const summaries = await Promise.all(
             cycleClubs.map(async (club) => {
@@ -103,7 +98,9 @@ function Home({ user }) {
                 }
 
                 const upcoming = cycles
-                  .filter((cy) => cy.status === "scheduled" && toDateObj(cy.startAt))
+                  .filter(
+                    (cy) => cy.status === "scheduled" && toDateObj(cy.startAt)
+                  )
                   .sort((a, b) => toDateObj(a.startAt) - toDateObj(b.startAt))[0];
 
                 if (upcoming) {
@@ -135,7 +132,6 @@ function Home({ user }) {
           setCycleHighlights([]);
         }
 
-        // Busca publicações apenas dos clubes permitidos
         const targetClubs = allowedClubs.slice(0, 6);
 
         if (
@@ -146,10 +142,13 @@ function Home({ user }) {
 
           for (const c of targetClubs) {
             try {
-              const posts = await postService.getClubPosts(c.id, "general", null);
+              const posts = await postService.getClubPosts(
+                c.id,
+                "general",
+                null
+              );
               if (Array.isArray(posts)) {
                 posts.slice(0, 4).forEach((p) => {
-                  // Dupla verificação: se deslogado, exige clube público
                   if (!user && c.visibility !== "public") return;
                   collected.push({
                     ...p,
@@ -238,7 +237,6 @@ function Home({ user }) {
       </section>
 
       <div className="ec-home-grid">
-        {/* Feed principal: posts dos seus clubes + públicos (logado) ou só públicos (deslogado) */}
         <section className="ec-home-feed">
           <div className="ec-home-section-head">
             <h2>
@@ -293,10 +291,32 @@ function Home({ user }) {
                     <div className="ec-home-post-top">
                       <div className="ec-home-post-author">
                         <span className="ec-home-avatar">
-                          {getInitials(post.authorName)}
+                          {post.authorPhotoURL ? (
+                            <img
+                              src={post.authorPhotoURL}
+                              alt={post.authorName || "Usuário"}
+                              style={{
+                                width: "100%",
+                                height: "100%",
+                                objectFit: "cover",
+                                borderRadius: "50%"
+                              }}
+                            />
+                          ) : (
+                            getInitials(post.authorName)
+                          )}
                         </span>
                         <div>
-                          <strong>{post.authorName || "Usuário"}</strong>
+                          {post.authorId ? (
+                            <Link
+                              to={`/usuario/${post.authorId}`}
+                              className="author-profile-link"
+                            >
+                              <strong>{post.authorName || "Usuário"}</strong>
+                            </Link>
+                          ) : (
+                            <strong>{post.authorName || "Usuário"}</strong>
+                          )}
                           <small>
                             em{" "}
                             <Link
@@ -353,7 +373,6 @@ function Home({ user }) {
           )}
         </section>
 
-        {/* Coluna lateral direita no desktop */}
         <aside className="ec-home-sidebar">
           {user && cycleHighlights.length > 0 && (
             <div className="ec-home-side-card">

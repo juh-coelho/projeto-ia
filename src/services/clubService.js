@@ -198,8 +198,7 @@ export async function hasJoinedClub(clubId, userId) {
   return Boolean(membership);
 }
 
-// Buscar os membros de um clube.
-// O Firestore também verifica se o usuário tem permissão.
+// Buscar os membros de um clube (incluindo nome e photoURL atualizados).
 export async function getClubMembers(clubId) {
   const membersQuery = query(
     collection(db, "clubMembers"),
@@ -212,23 +211,28 @@ export async function getClubMembers(clubId) {
     snapshot.docs.map(async (document) => {
       const memberData = document.data();
 
-      const name = await getUserPublicName(
-        memberData.userId,
-        memberData.name || "Usuário"
-      );
+      let profile = null;
+      if (memberData.userId) {
+        try {
+          profile = await getPublicProfile(memberData.userId);
+        } catch (error) {
+          console.error("Erro ao buscar perfil do membro:", error);
+        }
+      }
+
+      const name = getProfileName(profile, memberData.name || "Usuário");
 
       return {
         id: document.id,
         ...memberData,
-        name
+        name,
+        photoURL: profile?.photoURL || null
       };
     })
   );
 }
 
 // Buscar clubes.
-// A quantidade de membros de um clube privado só é consultada
-// quando o usuário é participante ou criador.
 export async function getClubs(userId = null) {
   const clubsSnapshot = await getDocs(collection(db, "clubs"));
 
@@ -245,7 +249,8 @@ export async function getClubs(userId = null) {
         ? await getClubMembership(clubId, userId)
         : null;
 
-      const isMember = Boolean(membership) ||
+      const isMember =
+        Boolean(membership) ||
         Boolean(userId && clubData.creatorId === userId);
 
       const canSeeMembers =
@@ -274,7 +279,8 @@ export async function getClubs(userId = null) {
         creatorName,
         memberCount,
         isMember,
-        myRole: membership?.role ||
+        myRole:
+          membership?.role ||
           (userId && clubData.creatorId === userId ? "admin" : null)
       };
     })
@@ -374,7 +380,6 @@ function sortCycles(cycles) {
     const statusA = getCycleStatus(a);
     const statusB = getCycleStatus(b);
 
-    // O ciclo ativo aparece primeiro.
     if (statusA === "active" && statusB !== "active") return -1;
     if (statusB === "active" && statusA !== "active") return 1;
 
@@ -852,7 +857,6 @@ export async function hasPendingJoinRequest(clubId, userId) {
 }
 
 // Buscar os clubes dos quais um usuário participa.
-// Também inclui clubes criados por ele que ainda não tenham o registro de membro.
 export async function getUserClubs(userId) {
   if (!userId) return [];
 

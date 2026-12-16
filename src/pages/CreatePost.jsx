@@ -176,8 +176,7 @@ function CreatePost({ user }) {
         cycleId,
         hasSpoiler,
         spoilerDescription: hasSpoiler ? spoilerDescription.trim() : null,
-        image: postImage?.image || null,
-        imageThumb: postImage?.thumb || null
+        image: postImage || null
       });
 
       navigate(backUrl);
