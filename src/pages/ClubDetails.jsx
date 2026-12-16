@@ -27,6 +27,7 @@ import {
 import ClubAvatar from "../components/ClubAvatar";
 import {
   getClubPosts,
+  getAllClubPosts,
   deleteClubPost,
   togglePinPost,
   toggleFeaturePost
@@ -199,7 +200,7 @@ function ClubDetails({ user }) {
   const [openDropdown, setOpenDropdown] = useState(null);
   const [sortAscending, setSortAscending] = useState(false);
   const [postFilter, setPostFilter] = useState("all");
-  const [localSearch, setLocalSearch] = useState(searchParams.get("q") || "");
+  const [tabSearch, setTabSearch] = useState("");
   const [membersModalOpen, setMembersModalOpen] = useState(false);
   const [aboutModalOpen, setAboutModalOpen] = useState(false);
 
@@ -233,20 +234,12 @@ function ClubDetails({ user }) {
   const isAdmin = myRole === "admin";
   const isArchived = club?.status === "archived";
 
-  const urlQuery = searchParams.get("q") || "";
+  // Busca da barra superior: abrange o clube inteiro (todas as áreas e ciclos)
+  const globalClubQuery = (searchParams.get("q") || "").trim();
 
-  useEffect(() => {
-    setLocalSearch(urlQuery);
-  }, [urlQuery]);
-
-  function handleSearchInputChange(value) {
-    setLocalSearch(value);
+  function handleClearGlobalSearch() {
     const nextParams = new URLSearchParams(searchParams);
-    if (value.trim()) {
-      nextParams.set("q", value);
-    } else {
-      nextParams.delete("q");
-    }
+    nextParams.delete("q");
     setSearchParams(nextParams, { replace: true });
   }
 
@@ -268,9 +261,12 @@ function ClubDetails({ user }) {
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
-  async function loadPosts(areaType, cycleId = null) {
+  async function loadPosts(areaType, cycleId = null, searchAllClub = false) {
     try {
-      const postsList = await getClubPosts(clubId, areaType, cycleId);
+      const postsList =
+        searchAllClub && typeof getAllClubPosts === "function"
+          ? await getAllClubPosts(clubId)
+          : await getClubPosts(clubId, areaType, cycleId);
       setPosts(postsList);
     } catch (error) {
       console.error("Erro ao carregar publicações:", error);
@@ -397,7 +393,11 @@ function ClubDetails({ user }) {
           setSearchParams(nextParams, { replace: true });
         }
 
-        const postsList = await getClubPosts(clubId, areaType, cycleId);
+        const currentTopQuery = (searchParams.get("q") || "").trim();
+        const postsList =
+          currentTopQuery && typeof getAllClubPosts === "function"
+            ? await getAllClubPosts(clubId)
+            : await getClubPosts(clubId, areaType, cycleId);
         setPosts(postsList);
       } else {
         setPosts([]);
@@ -415,8 +415,18 @@ function ClubDetails({ user }) {
     setShowCreateCycleForm(false);
     setOpenDropdown(null);
     setPostFilter("all");
+    setTabSearch("");
     loadClubData();
   }, [clubId, user]);
+
+  // Quando a busca da barra superior muda, carrega todo o clube se houver termo,
+  // ou volta para os posts da aba atual se for limpa
+  useEffect(() => {
+    if (!club) return;
+    const canSeePosts = club.visibility === "public" || isMember;
+    if (!canSeePosts) return;
+    loadPosts(selectedAreaType, selectedCycleId, Boolean(globalClubQuery));
+  }, [globalClubQuery]);
 
   async function handleSelectArea(areaType, cycleId = null) {
     setSelectedAreaType(areaType);
@@ -424,6 +434,7 @@ function ClubDetails({ user }) {
     setEditingCycleId(null);
     setOpenDropdown(null);
     setPostFilter("all");
+    setTabSearch("");
     setMessage("");
 
     const nextParams = new URLSearchParams(searchParams);
@@ -435,7 +446,7 @@ function ClubDetails({ user }) {
     }
     setSearchParams(nextParams);
 
-    await loadPosts(areaType, cycleId);
+    await loadPosts(areaType, cycleId, Boolean(globalClubQuery));
   }
 
   async function handleJoin() {
@@ -468,7 +479,11 @@ function ClubDetails({ user }) {
   async function handleToggleFeature(post) {
     try {
       await toggleFeaturePost(post.id, post.isFeatured);
-      await loadPosts(selectedAreaType, selectedCycleId);
+      await loadPosts(
+        selectedAreaType,
+        selectedCycleId,
+        Boolean(globalClubQuery)
+      );
     } catch (error) {
       console.error("Erro ao destacar publicação:", error);
       setMessage("Não foi possível atualizar o destaque.");
@@ -544,7 +559,11 @@ function ClubDetails({ user }) {
 
     try {
       await deleteClubPost(post.id, clubId);
-      await loadPosts(selectedAreaType, selectedCycleId);
+      await loadPosts(
+        selectedAreaType,
+        selectedCycleId,
+        Boolean(globalClubQuery)
+      );
     } catch (error) {
       console.error("Erro ao eliminar publicação:", error);
       setMessage("Não foi possível eliminar a publicação.");
@@ -554,7 +573,11 @@ function ClubDetails({ user }) {
   async function handleTogglePin(post) {
     try {
       await togglePinPost(post.id, post.isPinned);
-      await loadPosts(selectedAreaType, selectedCycleId);
+      await loadPosts(
+        selectedAreaType,
+        selectedCycleId,
+        Boolean(globalClubQuery)
+      );
     } catch (error) {
       console.error("Erro ao fixar publicação:", error);
       setMessage("Não foi possível atualizar a publicação.");
@@ -694,8 +717,17 @@ function ClubDetails({ user }) {
     }
   }
 
+  const cycleTitleById = useMemo(() => {
+    const map = new Map();
+    for (const cy of cycles) {
+      map.set(cy.id, cy.title);
+    }
+    return map;
+  }, [cycles]);
+
   const displayedPosts = useMemo(() => {
-    const q = localSearch.trim().toLowerCase();
+    const topQ = globalClubQuery.toLowerCase();
+    const localQ = tabSearch.trim().toLowerCase();
 
     const filtered = posts.filter((post) => {
       const hasSpoiler = Boolean(post.hasSpoiler);
@@ -707,8 +739,6 @@ function ClubDetails({ user }) {
         return false;
       }
 
-      if (!q) return true;
-
       const haystack = [
         post.title || "",
         post.content || "",
@@ -719,11 +749,14 @@ function ClubDetails({ user }) {
         .join(" ")
         .toLowerCase();
 
-      return haystack.includes(q);
+      if (topQ && !haystack.includes(topQ)) return false;
+      if (localQ && !haystack.includes(localQ)) return false;
+
+      return true;
     });
 
     return sortAscending ? [...filtered].reverse() : filtered;
-  }, [posts, localSearch, postFilter, sortAscending, user]);
+  }, [posts, globalClubQuery, tabSearch, postFilter, sortAscending, user]);
 
   const relevantMembers = useMemo(() => {
     if (!Array.isArray(members) || members.length === 0) return [];
@@ -772,7 +805,7 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
     (cycle) => selectedAreaType === "cycle" && cycle.id === selectedCycleId
   );
 
- const selectedCycleCoverSrc = getCycleCoverSrc(selectedCycle);
+  const selectedCycleCoverSrc = getCycleCoverSrc(selectedCycle);
   const hasSelectedCycleCover = Boolean(
     selectedCycleCoverSrc && !brokenCoverIds[selectedCycle?.id]
   );
@@ -781,6 +814,13 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
     club.format === "cycles"
       ? getCycleTimelineInfo(activeCycle, upcomingCycles)
       : null;
+
+  const currentAreaLabel =
+    club.format === "cycles"
+      ? selectedAreaType === "general"
+        ? "Assuntos gerais"
+        : selectedCycle?.title || "Ciclo"
+      : "Publicações";
 
   return (
     <main className="club-details">
@@ -966,7 +1006,6 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                 <span>Geral</span>
               </button>
 
-              
               {activeCycle && (
                 <button
                   type="button"
@@ -1034,7 +1073,7 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                       <p className="editorial-dropdown-empty">
                         Ainda não há ciclos encerrados.
                       </p>
-                   ) : (
+                    ) : (
                       <div className="editorial-dropdown-list">
                         {pastCycles.map((cycle) => (
                           <button
@@ -1048,23 +1087,27 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                             onClick={() => handleSelectArea("cycle", cycle.id)}
                           >
                             <div className="editorial-dropdown-item-main">
-                              {getCycleCoverSrc(cycle) && !brokenCoverIds[cycle.id] && (
-                                <img
-                                  src={getCycleCoverSrc(cycle)}
-                                  alt=""
-                                  className="editorial-dropdown-thumb"
-                                  referrerPolicy="no-referrer"
-                                  onError={() => markCoverAsBroken(cycle.id)}
-                                />
-                              )}
+                              {getCycleCoverSrc(cycle) &&
+                                !brokenCoverIds[cycle.id] && (
+                                  <img
+                                    src={getCycleCoverSrc(cycle)}
+                                    alt=""
+                                    className="editorial-dropdown-thumb"
+                                    referrerPolicy="no-referrer"
+                                    onError={() => markCoverAsBroken(cycle.id)}
+                                  />
+                                )}
                               <div>
                                 <strong>{cycle.title}</strong>
                                 <small>
-                                  {formatDate(cycle.startAt)} a {formatDate(cycle.endAt)}
+                                  {formatDate(cycle.startAt)} a{" "}
+                                  {formatDate(cycle.endAt)}
                                 </small>
                               </div>
                             </div>
-                            <span className="editorial-item-pill">Encerrado</span>
+                            <span className="editorial-item-pill">
+                              Encerrado
+                            </span>
                           </button>
                         ))}
                       </div>
@@ -1128,12 +1171,13 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                             onClick={() => handleSelectArea("cycle", cycle.id)}
                           >
                             <div className="editorial-dropdown-item-main">
-                              {cycle.coverImageUrl &&
+                              {getCycleCoverSrc(cycle) &&
                                 !brokenCoverIds[cycle.id] && (
                                   <img
-                                    src={cycle.coverImageUrl}
+                                    src={getCycleCoverSrc(cycle)}
                                     alt=""
                                     className="editorial-dropdown-thumb"
+                                    referrerPolicy="no-referrer"
                                     onError={() => markCoverAsBroken(cycle.id)}
                                   />
                                 )}
@@ -1205,6 +1249,7 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                     <img
                       src={cycleCoverImageUrl.trim()}
                       alt="Prévia da capa do ciclo"
+                      referrerPolicy="no-referrer"
                       onError={(event) => {
                         event.currentTarget.style.display = "none";
                       }}
@@ -1300,6 +1345,7 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                       <img
                         src={editCycleCoverImageUrl.trim()}
                         alt="Prévia da capa do ciclo"
+                        referrerPolicy="no-referrer"
                         onError={(event) => {
                           event.currentTarget.style.display = "none";
                         }}
@@ -1419,7 +1465,8 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
 
                     <div className="cycle-info-footer">
                       <span className="cycle-finished-note">
-                        Ciclos encerrados continuam abertos para novas publicações e discussões.
+                        Ciclos encerrados continuam abertos para novas
+                        publicações e discussões.
                       </span>
                       <span className="cycle-post-count">
                         {posts.length}{" "}
@@ -1434,7 +1481,7 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
             </section>
           )}
 
-        {/* Faixa compacta para telas pequenas (<= 900px): progresso do ciclo + Sobre/Membros */}
+        {/* Faixa compacta para telas pequenas (<= 900px) */}
         <div className="mobile-club-context-bar">
           {cycleTimeline && cycleTimeline.mode === "active" && (
             <div className="mobile-cycle-pill">
@@ -1486,7 +1533,9 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
             <div className="club-posts-heading">
               <div className="feed-title-group">
                 <h2>
-                  {club.format === "cycles"
+                  {globalClubQuery
+                    ? `Resultados no clube inteiro`
+                    : club.format === "cycles"
                     ? selectedAreaType === "general"
                       ? "Assuntos gerais"
                       : "Publicações do ciclo"
@@ -1513,20 +1562,32 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
               )}
             </div>
 
+            {globalClubQuery && (
+              <div className="feed-global-banner">
+                <span>
+                  Buscando em todo o clube por{" "}
+                  <strong>&ldquo;{globalClubQuery}&rdquo;</strong>
+                </span>
+                <button type="button" onClick={handleClearGlobalSearch}>
+                  Voltar para {currentAreaLabel}
+                </button>
+              </div>
+            )}
+
             {canSeePosts && (
               <div className="feed-toolbar">
                 <div className="feed-search-box">
                   <input
                     type="text"
-                    value={localSearch}
-                    onChange={(e) => handleSearchInputChange(e.target.value)}
-                    placeholder={`Buscar publicações em ${club.name} (título, autor, #tag)...`}
+                    value={tabSearch}
+                    onChange={(e) => setTabSearch(e.target.value)}
+                    placeholder={`Filtrar em "${currentAreaLabel}" (título, autor, #tag)...`}
                   />
-                  {localSearch && (
+                  {tabSearch && (
                     <button
                       type="button"
                       className="feed-search-clear"
-                      onClick={() => handleSearchInputChange("")}
+                      onClick={() => setTabSearch("")}
                     >
                       ×
                     </button>
@@ -1563,7 +1624,7 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
               </p>
             ) : displayedPosts.length === 0 ? (
               <p className="posts-empty">
-                {localSearch || postFilter !== "all"
+                {globalClubQuery || tabSearch || postFilter !== "all"
                   ? "Nenhuma publicação corresponde aos filtros atuais."
                   : "Ainda não há publicações nesta área."}
               </p>
@@ -1582,6 +1643,11 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
 
                   const hasPostSpoiler = Boolean(post.hasSpoiler);
 
+                  const areaOriginLabel =
+                    post.areaType === "cycle"
+                      ? cycleTitleById.get(post.cycleId) || "Ciclo"
+                      : "# Geral";
+
                   return (
                     <article className="club-post-card" key={post.id}>
                       <div className="post-card-top">
@@ -1599,10 +1665,14 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
 
                         <div className="post-header-right">
                           <div className="post-status-labels">
-                            {post.isPinned && (
-                              <span className="post-pinned-label">
-                                Fixada
+                            {globalClubQuery && club.format === "cycles" && (
+                              <span className="post-area-badge">
+                                {areaOriginLabel}
                               </span>
+                            )}
+
+                            {post.isPinned && (
+                              <span className="post-pinned-label">Fixada</span>
                             )}
 
                             {post.isFeatured && (
@@ -1646,15 +1716,19 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
 
                         <h3>{post.title || "Sem título"}</h3>
 
-                  <div className="post-content">
-                    <div className={hasPostSpoiler ? "ec-spoiler-blur-wrap" : undefined}>
-                      <FormattedContent
-                        content={post.content || ""}
-                        preview={true}
-                        blurred={hasPostSpoiler}
-                      />
-                    </div>
-                  </div>
+                        <div className="post-content">
+                          <div
+                            className={
+                              hasPostSpoiler ? "ec-spoiler-blur-wrap" : undefined
+                            }
+                          >
+                            <FormattedContent
+                              content={post.content || ""}
+                              preview={true}
+                              blurred={hasPostSpoiler}
+                            />
+                          </div>
+                        </div>
 
                         {post.tags?.length > 0 && (
                           <div className="post-card-tags">
@@ -1760,9 +1834,7 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
 
             <div className="editorial-side-card">
               <h3>Sobre o clube</h3>
-              <p className="editorial-side-description">
-                {club.description}
-              </p>
+              <p className="editorial-side-description">{club.description}</p>
 
               <dl className="editorial-side-facts">
                 <div>

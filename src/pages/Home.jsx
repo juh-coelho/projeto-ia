@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import * as clubService from "../services/clubService";
-import * as postService from "../services/postService";
+import { searchAccessiblePosts } from "../services/postService";
 import FormattedContent from "../components/FormattedContent";
 import "./Home.css";
 
@@ -42,6 +42,9 @@ function getInitials(name = "") {
 }
 
 function Home({ user }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchQuery = searchParams.get("q") || "";
+
   const [clubs, setClubs] = useState([]);
   const [cycleHighlights, setCycleHighlights] = useState([]);
   const [feedPosts, setFeedPosts] = useState([]);
@@ -67,19 +70,23 @@ function Home({ user }) {
         if (!active) return;
         setClubs(visibleClubs);
 
-        // Regra estrita de visibilidade:
-        // - Deslogado: SOMENTE clubes públicos
-        // - Logado: clubes onde o usuário é membro + clubes públicos
+        // Deslogado: SOMENTE clubes públicos
+        // Logado: clubes onde participa + clubes públicos
         const allowedClubs = visibleClubs.filter((c) =>
-          user ? Boolean(c.isMember) || c.visibility === "public" : c.visibility === "public"
+          user
+            ? Boolean(c.isMember) || c.visibility === "public"
+            : c.visibility === "public"
         );
 
-        // Ciclos na lateral (apenas para usuário logado)
+        // Ciclos na lateral apenas para usuário logado
         const cycleClubs = user
           ? allowedClubs.filter((c) => c.format === "cycles").slice(0, 6)
           : [];
 
-        if (typeof clubService.getClubCycles === "function" && cycleClubs.length > 0) {
+        if (
+          typeof clubService.getClubCycles === "function" &&
+          cycleClubs.length > 0
+        ) {
           const now = new Date();
           const summaries = await Promise.all(
             cycleClubs.map(async (club) => {
@@ -103,8 +110,12 @@ function Home({ user }) {
                 }
 
                 const upcoming = cycles
-                  .filter((cy) => cy.status === "scheduled" && toDateObj(cy.startAt))
-                  .sort((a, b) => toDateObj(a.startAt) - toDateObj(b.startAt))[0];
+                  .filter(
+                    (cy) => cy.status === "scheduled" && toDateObj(cy.startAt)
+                  )
+                  .sort(
+                    (a, b) => toDateObj(a.startAt) - toDateObj(b.startAt)
+                  )[0];
 
                 if (upcoming) {
                   const start = toDateObj(upcoming.startAt);
@@ -135,46 +146,14 @@ function Home({ user }) {
           setCycleHighlights([]);
         }
 
-        // Busca publicações apenas dos clubes permitidos
-        const targetClubs = allowedClubs.slice(0, 6);
+        const posts = await searchAccessiblePosts(
+          searchQuery,
+          allowedClubs,
+          15
+        );
 
-        if (
-          typeof postService.getClubPosts === "function" &&
-          targetClubs.length > 0
-        ) {
-          const collected = [];
-
-          for (const c of targetClubs) {
-            try {
-              const posts = await postService.getClubPosts(c.id, "general", null);
-              if (Array.isArray(posts)) {
-                posts.slice(0, 4).forEach((p) => {
-                  // Dupla verificação: se deslogado, exige clube público
-                  if (!user && c.visibility !== "public") return;
-                  collected.push({
-                    ...p,
-                    clubId: c.id,
-                    clubName: c.name,
-                    clubVisibility: c.visibility
-                  });
-                });
-              }
-            } catch {
-              // Ignora falhas individuais de consulta
-            }
-          }
-
-          collected.sort((a, b) => {
-            const da = toDateObj(a.createdAt)?.getTime() || 0;
-            const db = toDateObj(b.createdAt)?.getTime() || 0;
-            return db - da;
-          });
-
-          if (active) {
-            setFeedPosts(collected.slice(0, 12));
-          }
-        } else if (active) {
-          setFeedPosts([]);
+        if (active) {
+          setFeedPosts(posts);
         }
       } catch (error) {
         console.error("Erro ao carregar página inicial:", error);
@@ -188,7 +167,7 @@ function Home({ user }) {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, searchQuery]);
 
   const filteredPosts = useMemo(() => {
     return feedPosts.filter((post) => {
@@ -202,11 +181,27 @@ function Home({ user }) {
   }, [feedPosts, feedFilter, user]);
 
   const suggestedClubs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     const pool = user
       ? clubs
       : clubs.filter((c) => c.visibility === "public");
-    return pool.slice(0, 4);
-  }, [clubs, user]);
+
+    const filtered = q
+      ? pool.filter((c) =>
+          `${c.name || ""} ${c.category || ""} ${c.description || ""}`
+            .toLowerCase()
+            .includes(q)
+        )
+      : pool;
+
+    return filtered.slice(0, 4);
+  }, [clubs, user, searchQuery]);
+
+  function handleClearQuery() {
+    const next = new URLSearchParams(searchParams);
+    next.delete("q");
+    setSearchParams(next, { replace: true });
+  }
 
   return (
     <main className="ec-home">
@@ -238,12 +233,28 @@ function Home({ user }) {
       </section>
 
       <div className="ec-home-grid">
-        {/* Feed principal: posts dos seus clubes + públicos (logado) ou só públicos (deslogado) */}
         <section className="ec-home-feed">
           <div className="ec-home-section-head">
-            <h2>
-              {user ? "Publicações recentes" : "Publicações de clubes públicos"}
-            </h2>
+            <div>
+              <h2>
+                {user
+                  ? "Publicações recentes"
+                  : "Publicações de clubes públicos"}
+              </h2>
+              {searchQuery.trim() && (
+                <p className="ec-home-search-hint">
+                  Filtrando por <strong>&ldquo;{searchQuery.trim()}&rdquo;</strong>{" "}
+                  ·{" "}
+                  <button
+                    type="button"
+                    className="ec-home-inline-clear"
+                    onClick={handleClearQuery}
+                  >
+                    Limpar busca
+                  </button>
+                </p>
+              )}
+            </div>
 
             {feedPosts.length > 0 && (
               <div className="ec-home-filter-pills">
@@ -271,15 +282,42 @@ function Home({ user }) {
             <p className="ec-home-empty">Carregando publicações...</p>
           ) : filteredPosts.length === 0 ? (
             <div className="ec-home-empty">
-              <h3>Nenhuma publicação encontrada por aqui</h3>
+              <h3>
+                {searchQuery.trim()
+                  ? "Nenhuma publicação corresponde à busca"
+                  : "Nenhuma publicação encontrada por aqui"}
+              </h3>
               <p>
-                {user
+                {searchQuery.trim()
+                  ? "Tente outro termo ou busque em todos os clubes e pessoas."
+                  : user
                   ? "Entre em clubes ou explore novas comunidades para ver mais publicações no seu feed."
                   : "Ainda não há publicações em clubes públicos no momento."}
               </p>
-              <Link to="/explorar" className="ec-hero-btn-primary">
-                Explorar clubes
-              </Link>
+              <div className="ec-home-empty-actions">
+                {searchQuery.trim() && (
+                  <>
+                    <Link
+                      to={`/buscar?q=${encodeURIComponent(searchQuery.trim())}`}
+                      className="ec-hero-btn-primary"
+                    >
+                      Buscar em tudo
+                    </Link>
+                    <button
+                      type="button"
+                      className="ec-hero-btn-secondary"
+                      onClick={handleClearQuery}
+                    >
+                      Limpar busca
+                    </button>
+                  </>
+                )}
+                {!searchQuery.trim() && (
+                  <Link to="/explorar" className="ec-hero-btn-primary">
+                    Explorar clubes
+                  </Link>
+                )}
+              </div>
             </div>
           ) : (
             <div className="ec-home-posts-list">
@@ -353,7 +391,6 @@ function Home({ user }) {
           )}
         </section>
 
-        {/* Coluna lateral direita no desktop */}
         <aside className="ec-home-sidebar">
           {user && cycleHighlights.length > 0 && (
             <div className="ec-home-side-card">
@@ -365,7 +402,9 @@ function Home({ user }) {
                       <strong>{item.cycleTitle}</strong>
                       <span>{item.clubName}</span>
                       <small
-                        className={item.type === "upcoming" ? "is-upcoming" : ""}
+                        className={
+                          item.type === "upcoming" ? "is-upcoming" : ""
+                        }
                       >
                         {item.type === "active"
                           ? item.remainingDays === 0

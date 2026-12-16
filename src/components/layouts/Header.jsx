@@ -89,27 +89,25 @@ function Header({
     }
   }
 
-  function handleSearchSubmit(event) {
-    event.preventDefault();
-    const trimmed = searchValue.trim();
+  function handleSearchSubmit(e) {
+  e.preventDefault();
+  const trimmed = searchValue.trim();
 
-    if (currentClubId || location.pathname === "/explorar") {
-      const nextParams = new URLSearchParams(searchParams);
-      if (trimmed) {
-        nextParams.set("q", trimmed);
-      } else {
-        nextParams.delete("q");
-      }
-      setSearchParams(nextParams);
-      return;
-    }
-
+  if (isClubPage || isExplorePage || location.pathname === "/") {
     if (trimmed) {
-      navigate(`/explorar?q=${encodeURIComponent(trimmed)}`);
+      navigate(`${location.pathname}?q=${encodeURIComponent(trimmed)}`);
     } else {
-      navigate("/explorar");
+      navigate(location.pathname);
     }
+    return;
   }
+
+  if (trimmed) {
+    navigate(`/buscar?q=${encodeURIComponent(trimmed)}`);
+  } else {
+    navigate("/buscar");
+  }
+}
 
   function handleClearSearch() {
     setSearchValue("");
