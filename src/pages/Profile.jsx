@@ -36,7 +36,7 @@ function formatDate(timestamp) {
   return timestamp.toDate().toLocaleDateString("pt-BR");
 }
 
-function Profile({ user }) {
+function Profile({ user, onAvatarChange }) {
   const [profile, setProfile] = useState(null);
   const [userDoc, setUserDoc] = useState(null);
   const [name, setName] = useState("");
@@ -196,6 +196,7 @@ function Profile({ user }) {
       if (cropping.kind === "avatar") {
         await updateUserAvatar(dataUrl);
         setProfile((previous) => ({ ...previous, photoURL: dataUrl }));
+        onAvatarChange?.(dataUrl);
         setImageFeedback({ type: "success", text: "Foto atualizada." });
       } else {
         await updateProfileBanner(dataUrl);
@@ -217,6 +218,7 @@ function Profile({ user }) {
     try {
       await removeUserAvatar();
       setProfile((previous) => ({ ...previous, photoURL: null }));
+      onAvatarChange?.(null);
       setImageFeedback({ type: "success", text: "Foto removida." });
     } catch (error) {
       console.error("Erro ao remover foto:", error);

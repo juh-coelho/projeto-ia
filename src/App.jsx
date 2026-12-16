@@ -11,7 +11,8 @@ import {
 
 import {
   createUserDocument,
-  ensurePublicProfile
+  ensurePublicProfile,
+  getPublicProfile
 } from "./services/userService";
 
 import AppLayout from "./components/layouts/AppLayout";
@@ -61,6 +62,7 @@ function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [user, setUser] = useState(null);
+  const [avatarUrl, setAvatarUrl] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -95,10 +97,22 @@ function App() {
       setUser(currentUser);
       setAuthLoading(false);
 
-      if (currentUser && currentUser.displayName) {
-        ensurePublicProfile(currentUser).catch((error) => {
-          console.error("Erro ao garantir perfil público:", error);
-        });
+      if (currentUser) {
+        if (currentUser.displayName) {
+          ensurePublicProfile(currentUser).catch((error) => {
+            console.error("Erro ao garantir perfil público:", error);
+          });
+        }
+
+        getPublicProfile(currentUser.uid)
+          .then((profileData) => {
+            setAvatarUrl(profileData?.photoURL || currentUser.photoURL || null);
+          })
+          .catch(() => {
+            setAvatarUrl(currentUser.photoURL || null);
+          });
+      } else {
+        setAvatarUrl(null);
       }
     });
 
@@ -201,6 +215,7 @@ function App() {
     try {
       await logoutUser();
       setUser(null);
+      setAvatarUrl(null);
       setMessage("");
     } catch (error) {
       setMessage("Erro ao sair: " + error.message);
@@ -215,6 +230,7 @@ function App() {
     <>
       <Header
         user={user}
+        avatarUrl={avatarUrl}
         onLogout={handleLogout}
         theme={theme}
         onToggleTheme={handleToggleTheme}
@@ -418,7 +434,7 @@ function App() {
             path="/perfil"
             element={
               <ProtectedRoute user={user}>
-                <Profile user={user} />
+                <Profile user={user} onAvatarChange={setAvatarUrl} />
               </ProtectedRoute>
             }
           />

@@ -13,6 +13,7 @@ function getInitials(name = "", email = "") {
 
 function Header({
   user,
+  avatarUrl,
   onLogout,
   theme,
   onToggleTheme,
@@ -135,6 +136,8 @@ function Header({
   const displayName =
     user?.displayName || (user?.email ? user.email.split("@")[0] : "Leitor");
 
+  const resolvedAvatar = avatarUrl || user?.photoURL || "";
+
   const searchPlaceholder = currentClubId
     ? `Pesquisar no clube ${activeClubName || "atual"}...`
     : "Buscar clubes, publicações públicas ou pessoas...";
@@ -243,9 +246,9 @@ function Header({
                   aria-expanded={menuOpen}
                   aria-haspopup="menu"
                 >
-                  {user.photoURL ? (
+                  {resolvedAvatar ? (
                     <img
-                      src={user.photoURL}
+                      src={resolvedAvatar}
                       alt={displayName}
                       className="ec-user-avatar-img"
                     />
