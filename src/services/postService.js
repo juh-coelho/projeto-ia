@@ -13,8 +13,8 @@ import {
 } from "firebase/firestore";
 
 import { db } from "../firebase";
-import { getPublicProfile, getPublicDisplayName } from "./userService";
-import { deletePostImage } from "./postImageService";
+import { getPublicProfile } from "./userService";
+import { deletePostImage, savePostImage } from "./postImageService";
 import { getCycleAreaId, getGeneralAreaId } from "./clubService";
 
 // ----------------------------------------
@@ -88,21 +88,41 @@ function getPostAreaData(post) {
   };
 }
 
-// Substitui o nome salvo no registro pelo nome público atual do autor.
-// Se o perfil não puder ser lido, mantém o nome salvo.
-async function withCurrentAuthorNames(items, idField, nameField) {
+// Substitui o nome salvo no registro pelo nome público atual do autor
+// e anexa a foto de perfil atual (authorPhotoURL).
+async function withCurrentAuthorNames(
+  items,
+  idField,
+  nameField,
+  photoField = "authorPhotoURL"
+) {
   const ids = [...new Set(items.map((item) => item[idField]).filter(Boolean))];
 
-  const names = new Map(
+  const profiles = new Map(
     await Promise.all(
-      ids.map(async (id) => [id, await getPublicDisplayName(id, null)])
+      ids.map(async (id) => {
+        try {
+          const profile = await getPublicProfile(id);
+          return [id, profile];
+        } catch {
+          return [id, null];
+        }
+      })
     )
   );
 
-  return items.map((item) => ({
-    ...item,
-    [nameField]: names.get(item[idField]) || item[nameField]
-  }));
+  return items.map((item) => {
+    const profile = profiles.get(item[idField]);
+    const displayName = profile?.username
+      ? `@${profile.username.replace(/^@/, "")}`
+      : profile?.name || item[nameField];
+
+    return {
+      ...item,
+      [nameField]: displayName,
+      [photoField]: profile?.photoURL || null
+    };
+  });
 }
 
 // ----------------------------------------
@@ -227,6 +247,7 @@ export async function createClubPost(clubId, user, postData) {
   }
 
   const authorName = await getAuthorName(user);
+  const image = postData.image || null;
 
   const postRef = await addDoc(collection(db, "posts"), {
     clubId,
@@ -241,11 +262,16 @@ export async function createClubPost(clubId, user, postData) {
     tags,
     hasSpoiler,
     spoilerDescription,
+    hasImage: Boolean(image),
     isPinned: false,
     isFeatured: false,
     featuredAt: null,
     createdAt: serverTimestamp()
   });
+
+  if (image) {
+    await savePostImage(postRef.id, clubId, image);
+  }
 
   return postRef.id;
 }

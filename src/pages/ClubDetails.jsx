@@ -9,7 +9,7 @@ import {
   hasPendingJoinRequest,
   joinPublicClub,
   leaveClub,
-getClubCycles,
+  getClubCycles,
   createClubCycle,
   updateClubCycle,
   deleteClubCycle,
@@ -764,7 +764,7 @@ function ClubDetails({ user }) {
     (cycle) => cycle.status === "scheduled"
   );
 
-const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
+  const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
   const selectedPastCycle = pastCycles.find(
     (cycle) => selectedAreaType === "cycle" && cycle.id === selectedCycleId
   );
@@ -772,7 +772,7 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
     (cycle) => selectedAreaType === "cycle" && cycle.id === selectedCycleId
   );
 
- const selectedCycleCoverSrc = getCycleCoverSrc(selectedCycle);
+  const selectedCycleCoverSrc = getCycleCoverSrc(selectedCycle);
   const hasSelectedCycleCover = Boolean(
     selectedCycleCoverSrc && !brokenCoverIds[selectedCycle?.id]
   );
@@ -813,7 +813,7 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                 )}
               </div>
 
-             <ClubAvatar name={club.name} photoURL={club.photoURL} size={96} />
+              <ClubAvatar name={club.name} photoURL={club.photoURL} size={96} />
 
               {isAdmin && (
                 <div>
@@ -852,7 +852,19 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                   </span>
                 )}
                 {canSeeMembers && <span>•</span>}
-                <span>Criado por {club.creatorName || "Criador"}</span>
+                <span>
+                  Criado por{" "}
+                  {club.creatorId ? (
+                    <Link
+                      to={`/usuario/${club.creatorId}`}
+                      className="author-profile-link"
+                    >
+                      {club.creatorName || "Criador"}
+                    </Link>
+                  ) : (
+                    club.creatorName || "Criador"
+                  )}
+                </span>
                 <span>•</span>
                 <span>Criado em {formatDate(club.createdAt)}</span>
               </div>
@@ -966,7 +978,6 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                 <span>Geral</span>
               </button>
 
-              
               {activeCycle && (
                 <button
                   type="button"
@@ -1034,7 +1045,7 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                       <p className="editorial-dropdown-empty">
                         Ainda não há ciclos encerrados.
                       </p>
-                   ) : (
+                    ) : (
                       <div className="editorial-dropdown-list">
                         {pastCycles.map((cycle) => (
                           <button
@@ -1048,23 +1059,27 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                             onClick={() => handleSelectArea("cycle", cycle.id)}
                           >
                             <div className="editorial-dropdown-item-main">
-                              {getCycleCoverSrc(cycle) && !brokenCoverIds[cycle.id] && (
-                                <img
-                                  src={getCycleCoverSrc(cycle)}
-                                  alt=""
-                                  className="editorial-dropdown-thumb"
-                                  referrerPolicy="no-referrer"
-                                  onError={() => markCoverAsBroken(cycle.id)}
-                                />
-                              )}
+                              {getCycleCoverSrc(cycle) &&
+                                !brokenCoverIds[cycle.id] && (
+                                  <img
+                                    src={getCycleCoverSrc(cycle)}
+                                    alt=""
+                                    className="editorial-dropdown-thumb"
+                                    referrerPolicy="no-referrer"
+                                    onError={() => markCoverAsBroken(cycle.id)}
+                                  />
+                                )}
                               <div>
                                 <strong>{cycle.title}</strong>
                                 <small>
-                                  {formatDate(cycle.startAt)} a {formatDate(cycle.endAt)}
+                                  {formatDate(cycle.startAt)} a{" "}
+                                  {formatDate(cycle.endAt)}
                                 </small>
                               </div>
                             </div>
-                            <span className="editorial-item-pill">Encerrado</span>
+                            <span className="editorial-item-pill">
+                              Encerrado
+                            </span>
                           </button>
                         ))}
                       </div>
@@ -1419,7 +1434,8 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
 
                     <div className="cycle-info-footer">
                       <span className="cycle-finished-note">
-                        Ciclos encerrados continuam abertos para novas publicações e discussões.
+                        Ciclos encerrados continuam abertos para novas
+                        publicações e discussões.
                       </span>
                       <span className="cycle-post-count">
                         {posts.length}{" "}
@@ -1587,11 +1603,33 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                       <div className="post-card-top">
                         <div className="post-header">
                           <div className="post-avatar">
-                            {getInitials(post.authorName)}
+                            {post.authorPhotoURL ? (
+                              <img
+                                src={post.authorPhotoURL}
+                                alt={post.authorName || "Usuário"}
+                                style={{
+                                  width: "100%",
+                                  height: "100%",
+                                  objectFit: "cover",
+                                  borderRadius: "50%"
+                                }}
+                              />
+                            ) : (
+                              getInitials(post.authorName)
+                            )}
                           </div>
                           <div>
                             <div className="post-author-row">
-                              <strong>{post.authorName || "Usuário"}</strong>
+                              {post.authorId ? (
+                                <Link
+                                  to={`/usuario/${post.authorId}`}
+                                  className="author-profile-link"
+                                >
+                                  <strong>{post.authorName || "Usuário"}</strong>
+                                </Link>
+                              ) : (
+                                <strong>{post.authorName || "Usuário"}</strong>
+                              )}
                             </div>
                             <small>{formatDateTime(post.createdAt)}</small>
                           </div>
@@ -1646,15 +1684,19 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
 
                         <h3>{post.title || "Sem título"}</h3>
 
-                  <div className="post-content">
-                    <div className={hasPostSpoiler ? "ec-spoiler-blur-wrap" : undefined}>
-                      <FormattedContent
-                        content={post.content || ""}
-                        preview={true}
-                        blurred={hasPostSpoiler}
-                      />
-                    </div>
-                  </div>
+                        <div className="post-content">
+                          <div
+                            className={
+                              hasPostSpoiler ? "ec-spoiler-blur-wrap" : undefined
+                            }
+                          >
+                            <FormattedContent
+                              content={post.content || ""}
+                              preview={true}
+                              blurred={hasPostSpoiler}
+                            />
+                          </div>
+                        </div>
 
                         {post.tags?.length > 0 && (
                           <div className="post-card-tags">
@@ -1760,9 +1802,7 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
 
             <div className="editorial-side-card">
               <h3>Sobre o clube</h3>
-              <p className="editorial-side-description">
-                {club.description}
-              </p>
+              <p className="editorial-side-description">{club.description}</p>
 
               <dl className="editorial-side-facts">
                 <div>
@@ -1812,15 +1852,37 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                       <li key={member.id} className="editorial-member-item">
                         <div className="editorial-member-left">
                           <span className="editorial-member-avatar">
-                            {getInitials(member.name)}
+                            {member.photoURL ? (
+                              <img
+                                src={member.photoURL}
+                                alt={member.name || "Membro"}
+                                style={{
+                                  width: "100%",
+                                  height: "100%",
+                                  objectFit: "cover",
+                                  borderRadius: "50%"
+                                }}
+                              />
+                            ) : (
+                              getInitials(member.name)
+                            )}
                           </span>
                           <div className="editorial-member-text">
-                            <strong>
-                              {member.name || "Perfil não encontrado"}
-                            </strong>
-                            <small>
-                              Desde {formatDate(member.joinedAt)}
-                            </small>
+                            {member.userId ? (
+                              <Link
+                                to={`/usuario/${member.userId}`}
+                                className="author-profile-link"
+                              >
+                                <strong>
+                                  {member.name || "Perfil não encontrado"}
+                                </strong>
+                              </Link>
+                            ) : (
+                              <strong>
+                                {member.name || "Perfil não encontrado"}
+                              </strong>
+                            )}
+                            <small>Desde {formatDate(member.joinedAt)}</small>
                           </div>
                         </div>
 
@@ -1872,10 +1934,37 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                   <li key={member.id} className="editorial-member-item">
                     <div className="editorial-member-left">
                       <span className="editorial-member-avatar">
-                        {getInitials(member.name)}
+                        {member.photoURL ? (
+                          <img
+                            src={member.photoURL}
+                            alt={member.name || "Membro"}
+                            style={{
+                              width: "100%",
+                              height: "100%",
+                              objectFit: "cover",
+                              borderRadius: "50%"
+                            }}
+                          />
+                        ) : (
+                          getInitials(member.name)
+                        )}
                       </span>
                       <div className="editorial-member-text">
-                        <strong>{member.name || "Perfil não encontrado"}</strong>
+                        {member.userId ? (
+                          <Link
+                            to={`/usuario/${member.userId}`}
+                            className="author-profile-link"
+                            onClick={() => setMembersModalOpen(false)}
+                          >
+                            <strong>
+                              {member.name || "Perfil não encontrado"}
+                            </strong>
+                          </Link>
+                        ) : (
+                          <strong>
+                            {member.name || "Perfil não encontrado"}
+                          </strong>
+                        )}
                         <small>Desde {formatDate(member.joinedAt)}</small>
                       </div>
                     </div>
@@ -1923,7 +2012,9 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
                 </div>
                 <div>
                   <dt>Visibilidade</dt>
-                  <dd>{club.visibility === "public" ? "Público" : "Privado"}</dd>
+                  <dd>
+                    {club.visibility === "public" ? "Público" : "Privado"}
+                  </dd>
                 </div>
                 {club.format === "cycles" && activeCycle && (
                   <div>
@@ -1935,7 +2026,7 @@ const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
             </div>
           </div>
         )}
-</div>
+      </div>
 
       {cropSrc && (
         <ImageCropper

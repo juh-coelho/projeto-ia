@@ -363,7 +363,13 @@ function PostDetails({ user }) {
         <h1>{post.title || "Sem título"}</h1>
 
         <div className="post-details-author">
-          <strong>{post.authorName || "Usuário"}</strong>
+          {post.authorId ? (
+            <Link to={`/usuario/${post.authorId}`} className="author-profile-link">
+              <strong>{post.authorName || "Usuário"}</strong>
+            </Link>
+          ) : (
+            <strong>{post.authorName || "Usuário"}</strong>
+          )}
           <span>{formatDateTime(post.createdAt)}</span>
         </div>
 
@@ -459,7 +465,13 @@ function PostDetails({ user }) {
                 <article className="post-details-comment" key={comment.id}>
                   <div className="post-details-comment-header">
                     <div>
-                      <strong>{comment.authorName || "Usuário"}</strong>
+                      {comment.authorId ? (
+                        <Link to={`/usuario/${comment.authorId}`} className="author-profile-link">
+                          <strong>{comment.authorName || "Usuário"}</strong>
+                        </Link>
+                      ) : (
+                        <strong>{comment.authorName || "Usuário"}</strong>
+                      )}
                       <small>{formatDateTime(comment.createdAt)}</small>
                     </div>
 

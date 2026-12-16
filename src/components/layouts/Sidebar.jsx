@@ -1,7 +1,17 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import * as clubService from "../../services/clubService";
 import "./Sidebar.css";
+
+function getClubInitials(name = "") {
+  const parts = String(name || "EC")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "EC";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 function Sidebar({ user, mobileOpen = false, onCloseMobile = () => {} }) {
   const location = useLocation();
@@ -11,7 +21,9 @@ function Sidebar({ user, mobileOpen = false, onCloseMobile = () => {} }) {
     return localStorage.getItem("ec-sidebar-collapsed") === "true";
   });
 
+  const [forumsExpanded, setForumsExpanded] = useState(true);
   const [myClubs, setMyClubs] = useState([]);
+  const [loadingClubs, setLoadingClubs] = useState(false);
   const [activeClubInfo, setActiveClubInfo] = useState(null);
 
   const clubMatch = location.pathname.match(/^\/clube\/([^/]+)/);
@@ -37,32 +49,37 @@ function Sidebar({ user, mobileOpen = false, onCloseMobile = () => {} }) {
 
     async function loadUserClubs() {
       if (!user?.uid) {
-        if (!cancelled) setMyClubs([]);
+        if (!cancelled) {
+          setMyClubs([]);
+          setLoadingClubs(false);
+        }
         return;
       }
 
+      setLoadingClubs(true);
       try {
         if (typeof clubService.getUserClubs === "function") {
           const list = await clubService.getUserClubs(user.uid);
           if (!cancelled && Array.isArray(list)) {
             setMyClubs(list);
+            setLoadingClubs(false);
             return;
           }
         }
 
         if (typeof clubService.getClubs === "function") {
-          const allClubs = await clubService.getClubs();
+          const allClubs = await clubService.getClubs(user.uid);
           if (!cancelled && Array.isArray(allClubs)) {
             const joined = allClubs.filter(
-              (c) =>
-                c.creatorId === user.uid ||
-                (Array.isArray(c.memberIds) && c.memberIds.includes(user.uid))
+              (c) => c.creatorId === user.uid || Boolean(c.isMember)
             );
             setMyClubs(joined);
           }
         }
       } catch (err) {
-        console.error("Erro ao carregar clubes na barra lateral:", err);
+        console.error("Erro ao carregar fóruns na barra lateral:", err);
+      } finally {
+        if (!cancelled) setLoadingClubs(false);
       }
     }
 
@@ -114,6 +131,23 @@ function Sidebar({ user, mobileOpen = false, onCloseMobile = () => {} }) {
     };
   }, [currentClubId, location.search]);
 
+  const { ownedClubs, followedClubs } = useMemo(() => {
+    if (!user?.uid) return { ownedClubs: [], followedClubs: [] };
+
+    const owned = [];
+    const followed = [];
+
+    myClubs.forEach((club) => {
+      if (club.creatorId === user.uid || club.myRole === "admin") {
+        owned.push(club);
+      } else {
+        followed.push(club);
+      }
+    });
+
+    return { ownedClubs: owned, followedClubs: followed };
+  }, [myClubs, user?.uid]);
+
   function goToClubArea(areaType, cycleId = null) {
     if (!currentClubId) return;
     onCloseMobile();
@@ -125,6 +159,38 @@ function Sidebar({ user, mobileOpen = false, onCloseMobile = () => {} }) {
   }
 
   const isCompact = collapsed && !mobileOpen;
+
+  function renderForumItem(club, isOwner = false) {
+    const isCurrent = currentClubId === club.id;
+    return (
+      <Link
+        key={club.id}
+        to={`/clube/${club.id}`}
+        onClick={onCloseMobile}
+        title={`${club.name}${isOwner ? " (Seu fórum)" : ""}`}
+        className={`ec-club-shortcut ${isCurrent ? "is-active" : ""}`}
+      >
+        <span className="ec-club-mini-avatar">
+          {club.photoURL ? (
+            <img src={club.photoURL} alt={club.name} />
+          ) : (
+            getClubInitials(club.name)
+          )}
+        </span>
+
+        {!isCompact && (
+          <>
+            <span className="ec-truncate">{club.name}</span>
+            {isOwner && (
+              <span className="ec-owner-badge" title="Você administra este fórum">
+                Dono
+              </span>
+            )}
+          </>
+        )}
+      </Link>
+    );
+  }
 
   return (
     <>
@@ -279,30 +345,58 @@ function Sidebar({ user, mobileOpen = false, onCloseMobile = () => {} }) {
             </div>
           )}
 
-          {user && myClubs.length > 0 && (
+          {/* Aba Meus fóruns (criados + seguidos/participando) */}
+          {user && (
             <div className="ec-sidebar-section">
-              {!isCompact && <span className="ec-sidebar-heading">Meus clubes</span>}
-              <div className="ec-sidebar-clubs">
-                {myClubs.map((club) => {
-                  const isCurrent = currentClubId === club.id;
-                  return (
-                    <Link
-                      key={club.id}
-                      to={`/clube/${club.id}`}
-                      onClick={onCloseMobile}
-                      title={club.name}
-                      className={`ec-club-shortcut ${isCurrent ? "is-active" : ""}`}
-                    >
-                      <span
-                        className={`ec-club-dot ${
-                          club.format === "cycles" ? "is-cycles" : "is-forum"
-                        }`}
-                      />
-                      {!isCompact && <span className="ec-truncate">{club.name}</span>}
-                    </Link>
-                  );
-                })}
-              </div>
+              {!isCompact ? (
+                <button
+                  type="button"
+                  className="ec-sidebar-accordion-trigger"
+                  onClick={() => setForumsExpanded((prev) => !prev)}
+                  aria-expanded={forumsExpanded}
+                >
+                  <span className="ec-sidebar-heading">
+                    Meus fóruns {myClubs.length > 0 ? `(${myClubs.length})` : ""}
+                  </span>
+                  <span
+                    className={`ec-sidebar-chevron ${
+                      forumsExpanded ? "is-open" : ""
+                    }`}
+                  >
+                    ▾
+                  </span>
+                </button>
+              ) : null}
+
+              {(isCompact || forumsExpanded) && (
+                <div className="ec-sidebar-clubs">
+                  {loadingClubs && myClubs.length === 0 ? (
+                    !isCompact && (
+                      <p className="ec-sidebar-empty">Carregando fóruns...</p>
+                    )
+                  ) : myClubs.length === 0 ? (
+                    !isCompact && (
+                      <div className="ec-sidebar-empty-box">
+                        <p className="ec-sidebar-empty">
+                          Você ainda não participa de nenhum fórum.
+                        </p>
+                        <Link
+                          to="/explorar"
+                          onClick={onCloseMobile}
+                          className="ec-sidebar-explore-link"
+                        >
+                          Explorar fóruns →
+                        </Link>
+                      </div>
+                    )
+                  ) : (
+                    <>
+                      {ownedClubs.map((club) => renderForumItem(club, true))}
+                      {followedClubs.map((club) => renderForumItem(club, false))}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

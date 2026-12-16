@@ -2,8 +2,12 @@ import {
   doc,
   setDoc,
   getDoc,
+  getDocs,
   updateDoc,
   deleteDoc,
+  collection,
+  query,
+  where,
   serverTimestamp
 } from "firebase/firestore";
 
@@ -202,4 +206,55 @@ export async function removeProfileBanner() {
   const currentUser = getCurrentUserOrThrow();
 
   await deleteDoc(doc(db, "profileBanners", currentUser.uid));
+}
+
+// ----------------------------------------
+// SISTEMA DE SEGUIDORES (FOLLOWS)
+// ----------------------------------------
+
+export async function followUser(targetUserId) {
+  const currentUser = getCurrentUserOrThrow();
+
+  if (!targetUserId || targetUserId === currentUser.uid) {
+    throw new Error("Não é possível seguir este usuário.");
+  }
+
+  const followId = `${currentUser.uid}_${targetUserId}`;
+
+  await setDoc(doc(db, "follows", followId), {
+    followerId: currentUser.uid,
+    followingId: targetUserId,
+    createdAt: serverTimestamp()
+  });
+}
+
+export async function unfollowUser(targetUserId) {
+  const currentUser = getCurrentUserOrThrow();
+
+  if (!targetUserId) return;
+
+  const followId = `${currentUser.uid}_${targetUserId}`;
+  await deleteDoc(doc(db, "follows", followId));
+}
+
+export async function isFollowingUser(followerId, targetUserId) {
+  if (!followerId || !targetUserId || followerId === targetUserId) {
+    return false;
+  }
+
+  const followId = `${followerId}_${targetUserId}`;
+  const snapshot = await getDoc(doc(db, "follows", followId));
+  return snapshot.exists();
+}
+
+export async function getFollowCounts(userId) {
+  const [followersSnap, followingSnap] = await Promise.all([
+    getDocs(query(collection(db, "follows"), where("followingId", "==", userId))),
+    getDocs(query(collection(db, "follows"), where("followerId", "==", userId)))
+  ]);
+
+  return {
+    followers: followersSnap.size,
+    following: followingSnap.size
+  };
 }

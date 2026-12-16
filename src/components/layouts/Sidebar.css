@@ -42,6 +42,33 @@
   padding: 0 6px;
 }
 
+.ec-sidebar-accordion-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: transparent;
+  border: none;
+  padding: 2px 4px 2px 0;
+  cursor: pointer;
+  color: var(--ec-text-muted);
+  font-family: inherit;
+}
+
+.ec-sidebar-accordion-trigger:hover .ec-sidebar-heading,
+.ec-sidebar-accordion-trigger:hover .ec-sidebar-chevron {
+  color: var(--ec-text);
+}
+
+.ec-sidebar-chevron {
+  font-size: 12px;
+  transition: transform 0.18s ease;
+}
+
+.ec-sidebar-chevron.is-open {
+  transform: rotate(180deg);
+}
+
 .ec-collapse-btn {
   display: inline-flex;
   align-items: center;
@@ -130,7 +157,9 @@
 .ec-sidebar-clubs {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
+  max-height: 290px;
+  overflow-y: auto;
 }
 
 .ec-subnav-btn,
@@ -139,13 +168,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px;
+  padding: 6px 8px;
   border-radius: 10px;
   border: none;
   background: transparent;
   color: var(--ec-text);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 500;
   text-decoration: none;
   text-align: left;
@@ -155,7 +184,7 @@
 
 .ec-sidebar.is-collapsed .ec-club-shortcut {
   justify-content: center;
-  padding: 8px 0;
+  padding: 6px 0;
 }
 
 .ec-subnav-btn:hover,
@@ -169,21 +198,76 @@
   font-weight: 600;
 }
 
-.ec-subnav-dot,
-.ec-club-dot {
+.ec-club-mini-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background-color: var(--ec-accent-soft);
+  color: var(--ec-accent);
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.ec-club-mini-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ec-owner-badge {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: var(--ec-surface-subtle);
+  color: var(--ec-text-muted);
+  border: 1px solid var(--ec-border);
+  flex-shrink: 0;
+}
+
+.ec-club-shortcut.is-active .ec-owner-badge {
+  background-color: var(--ec-surface);
+  color: var(--ec-accent);
+  border-color: transparent;
+}
+
+.ec-sidebar-empty-box {
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ec-sidebar-empty {
+  font-size: 12px;
+  color: var(--ec-text-muted);
+  margin: 0;
+  line-height: 1.4;
+}
+
+.ec-sidebar-explore-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ec-accent);
+  text-decoration: none;
+}
+
+.ec-sidebar-explore-link:hover {
+  text-decoration: underline;
+}
+
+.ec-subnav-dot {
   width: 7px;
   height: 7px;
   border-radius: 999px;
   flex-shrink: 0;
-}
-
-.ec-subnav-dot,
-.ec-club-dot.is-cycles {
   background-color: var(--ec-accent);
-}
-
-.ec-club-dot.is-forum {
-  background-color: var(--ec-danger);
 }
 
 .ec-truncate {

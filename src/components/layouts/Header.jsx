@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { doc, onSnapshot } from "firebase/firestore";
+import { db } from "../../firebase";
 import { getClubById } from "../../services/clubService";
 import "./Header.css";
 
@@ -26,11 +28,46 @@ function Header({
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeClubName, setActiveClubName] = useState("");
   const [searchValue, setSearchValue] = useState(searchParams.get("q") || "");
+  const [profilePhoto, setProfilePhoto] = useState(null);
+  const [profileName, setProfileName] = useState("");
 
   const userMenuRef = useRef(null);
 
   const clubMatch = location.pathname.match(/^\/clube\/([^/]+)/);
   const currentClubId = clubMatch ? clubMatch[1] : null;
+
+  // Escuta o perfil público do usuário logado em tempo real
+  useEffect(() => {
+    if (!user?.uid) {
+      setProfilePhoto(null);
+      setProfileName("");
+      return;
+    }
+
+    const unsubscribe = onSnapshot(
+      doc(db, "publicProfiles", user.uid),
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.data();
+          setProfilePhoto(data.photoURL || null);
+          setProfileName(
+            data.username
+              ? `@${data.username.replace(/^@/, "")}`
+              : data.name || ""
+          );
+        } else {
+          setProfilePhoto(null);
+          setProfileName("");
+        }
+      },
+      () => {
+        setProfilePhoto(null);
+        setProfileName("");
+      }
+    );
+
+    return () => unsubscribe();
+  }, [user?.uid]);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,8 +157,11 @@ function Header({
     }
   }
 
+  const avatarSrc = profilePhoto || user?.photoURL || null;
   const displayName =
-    user?.displayName || (user?.email ? user.email.split("@")[0] : "Leitor");
+    profileName ||
+    user?.displayName ||
+    (user?.email ? user.email.split("@")[0] : "Leitor");
 
   const searchPlaceholder = currentClubId
     ? `Pesquisar no clube ${activeClubName || "atual"}...`
@@ -231,15 +271,15 @@ function Header({
                   aria-expanded={menuOpen}
                   aria-haspopup="menu"
                 >
-                  {user.photoURL ? (
+                  {avatarSrc ? (
                     <img
-                      src={user.photoURL}
+                      src={avatarSrc}
                       alt={displayName}
                       className="ec-user-avatar-img"
                     />
                   ) : (
                     <span className="ec-user-avatar-fallback">
-                      {getInitials(user.displayName, user.email)}
+                      {getInitials(displayName, user.email)}
                     </span>
                   )}
 
@@ -334,27 +374,6 @@ function Header({
                 Cadastrar
               </Link>
             </div>
-          )}
-        </div>
-
-        {/* Conteúdo da branch main (cabeçalho antigo) */}
-        <nav className="header-nav">
-          <Link to="/">Início</Link>
-          <Link to="/explorar">Explorar clubes</Link>
-          <Link to="/pessoas">Pessoas</Link>
-        </nav>
-
-        <div className="header-user">
-          {user ? (
-            <>
-              <Link to="/perfil">Meu perfil</Link>
-              <button onClick={onLogout}>Sair</button>
-            </>
-          ) : (
-            <>
-              <Link to="/login">Entrar</Link>
-              <Link to="/cadastro">Cadastrar</Link>
-            </>
           )}
         </div>
       </div>
