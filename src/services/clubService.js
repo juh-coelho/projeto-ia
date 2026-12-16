@@ -913,3 +913,77 @@ export async function getUserClubs(userId) {
     .map((club) => ({ ...club, myRole: roles.get(club.id) || "member" }))
     .sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR"));
 }
+
+// Excluir um clube/fórum e todos os seus dados associados (somente administrador).
+export async function deleteClub(clubId) {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Você precisa estar conectado.");
+  }
+
+  const clubRef = doc(db, "clubs", clubId);
+  const clubSnapshot = await getDoc(clubRef);
+
+  if (!clubSnapshot.exists()) {
+    throw new Error("Clube não encontrado.");
+  }
+
+  const clubData = clubSnapshot.data();
+  const admin = await isClubAdmin(clubId, clubData, user.uid);
+
+  if (!admin) {
+    throw new Error("Somente administradores podem excluir este clube.");
+  }
+
+  // Helper para apagar documentos de uma coleção que pertencem ao clubId
+  async function deleteByClubId(collectionName) {
+    const q = query(collection(db, collectionName), where("clubId", "==", clubId));
+    const snap = await getDocs(q);
+    await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
+  }
+
+  // 1. Primeiro apaga dados dependentes (enquanto o usuário ainda é admin em clubMembers)
+  const postsQuery = query(collection(db, "posts"), where("clubId", "==", clubId));
+  const postsSnap = await getDocs(postsQuery);
+
+  // Apaga imagens dos posts (ID do documento em postImages é o próprio postId)
+  await Promise.all(
+    postsSnap.docs.map((postDoc) => deleteDoc(doc(db, "postImages", postDoc.id)))
+  );
+
+  await Promise.all([
+    deleteByClubId("postLikes"),
+    deleteByClubId("comments"),
+    deleteByClubId("sharedPosts")
+  ]);
+
+  await Promise.all(postsSnap.docs.map((d) => deleteDoc(d.ref)));
+
+  await Promise.all([
+    deleteByClubId("clubAreas"),
+    deleteByClubId("cycles"),
+    deleteByClubId("joinRequests")
+  ]);
+
+  // 2. Apaga outros membros (mantendo o próprio admin por último para não perder permissão)
+  const membersQuery = query(
+    collection(db, "clubMembers"),
+    where("clubId", "==", clubId)
+  );
+  const membersSnap = await getDocs(membersQuery);
+
+  const otherMembers = membersSnap.docs.filter(
+    (d) => d.data().userId !== user.uid
+  );
+  await Promise.all(otherMembers.map((d) => deleteDoc(d.ref)));
+
+  // 3. Apaga o documento do clube e, por fim, o vínculo do próprio admin
+  await deleteDoc(clubRef);
+
+  const myMemberRef = getMembershipRef(clubId, user.uid);
+  const myMemberSnap = await getDoc(myMemberRef);
+  if (myMemberSnap.exists()) {
+    await deleteDoc(myMemberRef);
+  }
+}
