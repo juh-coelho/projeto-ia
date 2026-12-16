@@ -19,6 +19,8 @@ import {
   MAX_BANNER_LENGTH
 } from "../utils/imageUtils";
 
+export const MAX_BIO_LENGTH = 240;
+
 // Criar documento privado e perfil público no cadastro
 export async function createUserDocument(user) {
   const name = user.displayName || "Membro";
@@ -32,6 +34,7 @@ export async function createUserDocument(user) {
   await setDoc(doc(db, "publicProfiles", user.uid), {
     name,
     username: null,
+    bio: "",
     createdAt: serverTimestamp()
   });
 }
@@ -45,6 +48,7 @@ export async function ensurePublicProfile(user) {
     await setDoc(profileRef, {
       name: user.displayName || "Membro",
       username: null,
+      bio: "",
       createdAt: serverTimestamp()
     });
   }
@@ -80,7 +84,42 @@ export async function getUserDocument(userId) {
   };
 }
 
-// Atualizar o nome do usuário logado no Auth, em users e em publicProfiles
+// Atualizar nome e bio do usuário logado
+export async function updateUserProfile({ name: rawName, bio: rawBio }) {
+  const currentUser = auth.currentUser;
+
+  if (!currentUser) {
+    throw new Error("Nenhum usuário autenticado.");
+  }
+
+  const name = String(rawName ?? "").trim();
+
+  if (!name) {
+    throw new Error("O nome não pode ficar vazio.");
+  }
+
+  const bio = String(rawBio ?? "").trim();
+
+  if (bio.length > MAX_BIO_LENGTH) {
+    throw new Error(`A bio pode ter no máximo ${MAX_BIO_LENGTH} caracteres.`);
+  }
+
+  if (currentUser.displayName !== name) {
+    await updateProfile(currentUser, { displayName: name });
+  }
+
+  await updateDoc(doc(db, "users", currentUser.uid), { name });
+
+  await setDoc(
+    doc(db, "publicProfiles", currentUser.uid),
+    { name, bio },
+    { merge: true }
+  );
+
+  return { name, bio };
+}
+
+// Atualizar apenas o nome do usuário logado (mantido por compatibilidade)
 export async function updateUserName(newName) {
   const currentUser = auth.currentUser;
 
@@ -98,7 +137,6 @@ export async function updateUserName(newName) {
 
   await updateDoc(doc(db, "users", currentUser.uid), { name });
 
-  // setDoc com merge cria o perfil público caso ele ainda não exista
   await setDoc(
     doc(db, "publicProfiles", currentUser.uid),
     { name },
@@ -109,7 +147,6 @@ export async function updateUserName(newName) {
 }
 
 // Nome exibido publicamente: @username, se existir; senão, o nome.
-// Retorna o fallback se o perfil não existir ou não puder ser lido.
 export async function getPublicDisplayName(userId, fallback = "Usuário") {
   if (!userId) return fallback;
 
@@ -257,4 +294,49 @@ export async function getFollowCounts(userId) {
     followers: followersSnap.size,
     following: followingSnap.size
   };
+}
+
+async function resolveFollowProfiles(userIds) {
+  const uniqueIds = [...new Set(userIds.filter(Boolean))];
+
+  const profiles = await Promise.all(
+    uniqueIds.map(async (uid) => {
+      try {
+        const profile = await getPublicProfile(uid);
+        return profile || { id: uid, name: "Membro", username: null, photoURL: null };
+      } catch {
+        return { id: uid, name: "Membro", username: null, photoURL: null };
+      }
+    })
+  );
+
+  return profiles;
+}
+
+export async function getFollowersList(userId) {
+  if (!userId) return [];
+
+  const snap = await getDocs(
+    query(collection(db, "follows"), where("followingId", "==", userId))
+  );
+
+  const followerIds = snap.docs
+    .sort((a, b) => (b.data().createdAt?.toMillis?.() || 0) - (a.data().createdAt?.toMillis?.() || 0))
+    .map((d) => d.data().followerId);
+
+  return resolveFollowProfiles(followerIds);
+}
+
+export async function getFollowingList(userId) {
+  if (!userId) return [];
+
+  const snap = await getDocs(
+    query(collection(db, "follows"), where("followerId", "==", userId))
+  );
+
+  const followingIds = snap.docs
+    .sort((a, b) => (b.data().createdAt?.toMillis?.() || 0) - (a.data().createdAt?.toMillis?.() || 0))
+    .map((d) => d.data().followingId);
+
+  return resolveFollowProfiles(followingIds);
 }

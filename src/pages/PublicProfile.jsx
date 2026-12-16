@@ -11,6 +11,7 @@ import {
 } from "../services/userService";
 
 import { getUserClubs } from "../services/clubService";
+import FollowListModal from "../components/FollowListModal";
 
 import "./Profile.css";
 
@@ -29,6 +30,7 @@ function PublicProfile({ user }) {
   const [banner, setBanner] = useState(null);
   const [counts, setCounts] = useState({ followers: 0, following: 0 });
   const [following, setFollowing] = useState(false);
+  const [followModalTab, setFollowModalTab] = useState(null);
 
   const [clubs, setClubs] = useState([]);
   const [clubsLoading, setClubsLoading] = useState(true);
@@ -41,6 +43,7 @@ function PublicProfile({ user }) {
 
   useEffect(() => {
     let active = true;
+    setFollowModalTab(null);
 
     async function loadProfileData() {
       setLoading(true);
@@ -202,11 +205,45 @@ function PublicProfile({ user }) {
             <p>@{profile.username.replace(/^@/, "")}</p>
           )}
 
+          {profile.bio && (
+            <p className="profile-bio" style={{ whiteSpace: "pre-line", marginTop: "6px" }}>
+              {profile.bio}
+            </p>
+          )}
+
           <p>
-            <strong>{counts.followers}</strong>{" "}
-            {counts.followers === 1 ? "seguidor" : "seguidores"}
+            <button
+              type="button"
+              onClick={() => setFollowModalTab("followers")}
+              style={{
+                background: "none",
+                border: "none",
+                padding: 0,
+                font: "inherit",
+                color: "inherit",
+                cursor: "pointer",
+                textDecoration: "underline"
+              }}
+            >
+              <strong>{counts.followers}</strong>{" "}
+              {counts.followers === 1 ? "seguidor" : "seguidores"}
+            </button>
             {" • "}
-            <strong>{counts.following}</strong> seguindo
+            <button
+              type="button"
+              onClick={() => setFollowModalTab("following")}
+              style={{
+                background: "none",
+                border: "none",
+                padding: 0,
+                font: "inherit",
+                color: "inherit",
+                cursor: "pointer",
+                textDecoration: "underline"
+              }}
+            >
+              <strong>{counts.following}</strong> seguindo
+            </button>
           </p>
 
           <p>Membro desde {formatDate(profile.createdAt)}</p>
@@ -265,6 +302,16 @@ function PublicProfile({ user }) {
           </ul>
         )}
       </section>
+
+      {followModalTab && (
+        <FollowListModal
+          userId={userId}
+          initialTab={followModalTab}
+          followersCount={counts.followers}
+          followingCount={counts.following}
+          onClose={() => setFollowModalTab(null)}
+        />
+      )}
     </main>
   );
 }

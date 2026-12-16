@@ -4,18 +4,20 @@ import { Link } from "react-router-dom";
 import {
   getPublicProfile,
   getUserDocument,
-  updateUserName,
+  updateUserProfile,
   updateUserAvatar,
   removeUserAvatar,
   getProfileBanner,
   updateProfileBanner,
   removeProfileBanner,
-  getFollowCounts
+  getFollowCounts,
+  MAX_BIO_LENGTH
 } from "../services/userService";
 
 import { getUserClubs } from "../services/clubService";
 
 import ImageCropper from "../components/common/ImageCropper";
+import FollowListModal from "../components/FollowListModal";
 
 import {
   ACCEPTED_IMAGE_TYPES,
@@ -41,7 +43,9 @@ function Profile({ user }) {
   const [profile, setProfile] = useState(null);
   const [userDoc, setUserDoc] = useState(null);
   const [counts, setCounts] = useState({ followers: 0, following: 0 });
+  const [followModalTab, setFollowModalTab] = useState(null);
   const [name, setName] = useState("");
+  const [bio, setBio] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
@@ -76,9 +80,8 @@ function Profile({ user }) {
         setProfile(publicProfile);
         setUserDoc(privateDoc);
         setCounts(followCounts);
-        setName(
-          publicProfile?.name || user.displayName || ""
-        );
+        setName(publicProfile?.name || user.displayName || "");
+        setBio(publicProfile?.bio || "");
       } catch (error) {
         console.error("Erro ao carregar perfil:", error);
 
@@ -100,7 +103,6 @@ function Profile({ user }) {
     };
   }, [user.uid, user.displayName]);
 
-  // O banner é carregado à parte: se falhar, o resto do perfil continua funcionando.
   useEffect(() => {
     let active = true;
 
@@ -117,7 +119,6 @@ function Profile({ user }) {
     };
   }, [user.uid]);
 
-  // Os clubes também são carregados à parte.
   useEffect(() => {
     let active = true;
 
@@ -150,10 +151,15 @@ function Profile({ user }) {
     setSaving(true);
 
     try {
-      const savedName = await updateUserName(name);
+      const saved = await updateUserProfile({ name, bio });
 
-      setName(savedName);
-      setProfile((previous) => ({ ...previous, name: savedName }));
+      setName(saved.name);
+      setBio(saved.bio);
+      setProfile((previous) => ({
+        ...previous,
+        name: saved.name,
+        bio: saved.bio
+      }));
       setFeedback({ type: "success", text: "Perfil atualizado." });
     } catch (error) {
       console.error("Erro ao atualizar perfil:", error);
@@ -161,9 +167,8 @@ function Profile({ user }) {
       setFeedback({
         type: "error",
         text:
-          error.message === "O nome não pode ficar vazio."
-            ? error.message
-            : "Não foi possível salvar as alterações. Tente novamente."
+          error.message ||
+          "Não foi possível salvar as alterações. Tente novamente."
       });
     } finally {
       setSaving(false);
@@ -176,8 +181,6 @@ function Profile({ user }) {
 
   async function handleFileSelected(kind, event) {
     const file = event.target.files?.[0];
-
-    // Permite escolher o mesmo arquivo novamente depois.
     event.target.value = "";
 
     if (!file) return;
@@ -258,7 +261,9 @@ function Profile({ user }) {
   }
 
   const savedName = profile?.name || user.displayName || "Membro";
-  const hasChanges = name.trim() !== savedName;
+  const savedBio = profile?.bio || "";
+  const hasChanges =
+    name.trim() !== savedName || bio.trim() !== savedBio;
   const photoURL = profile?.photoURL || null;
 
   return (
@@ -312,12 +317,48 @@ function Profile({ user }) {
         <div>
           <h1>{savedName}</h1>
           <p>{userDoc?.email || user.email}</p>
+
+          {savedBio && (
+            <p className="profile-bio" style={{ whiteSpace: "pre-line", marginTop: "6px" }}>
+              {savedBio}
+            </p>
+          )}
+
           <p>
-            <strong>{counts.followers}</strong>{" "}
-            {counts.followers === 1 ? "seguidor" : "seguidores"}
+            <button
+              type="button"
+              onClick={() => setFollowModalTab("followers")}
+              style={{
+                background: "none",
+                border: "none",
+                padding: 0,
+                font: "inherit",
+                color: "inherit",
+                cursor: "pointer",
+                textDecoration: "underline"
+              }}
+            >
+              <strong>{counts.followers}</strong>{" "}
+              {counts.followers === 1 ? "seguidor" : "seguidores"}
+            </button>
             {" • "}
-            <strong>{counts.following}</strong> seguindo
+            <button
+              type="button"
+              onClick={() => setFollowModalTab("following")}
+              style={{
+                background: "none",
+                border: "none",
+                padding: 0,
+                font: "inherit",
+                color: "inherit",
+                cursor: "pointer",
+                textDecoration: "underline"
+              }}
+            >
+              <strong>{counts.following}</strong> seguindo
+            </button>
           </p>
+
           <p>
             Membro desde {formatDate(userDoc?.createdAt || profile?.createdAt)}
           </p>
@@ -368,6 +409,18 @@ function Profile({ user }) {
             onChange={(event) => setName(event.target.value)}
             maxLength={60}
             required
+          />
+
+          <label htmlFor="profile-bio">
+            Bio ({bio.length}/{MAX_BIO_LENGTH})
+          </label>
+          <textarea
+            id="profile-bio"
+            value={bio}
+            onChange={(event) => setBio(event.target.value)}
+            placeholder="Conte um pouco sobre você, seus livros ou interesses..."
+            rows={3}
+            maxLength={MAX_BIO_LENGTH}
           />
 
           <label htmlFor="profile-email">E-mail</label>
@@ -447,6 +500,16 @@ function Profile({ user }) {
           }
           onConfirm={handleCropConfirm}
           onCancel={() => setCropping(null)}
+        />
+      )}
+
+      {followModalTab && (
+        <FollowListModal
+          userId={user.uid}
+          initialTab={followModalTab}
+          followersCount={counts.followers}
+          followingCount={counts.following}
+          onClose={() => setFollowModalTab(null)}
         />
       )}
     </main>

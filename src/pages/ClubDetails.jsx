@@ -29,13 +29,15 @@ import {
   getClubPosts,
   deleteClubPost,
   togglePinPost,
-  toggleFeaturePost
+  toggleFeaturePost,
+  getUserLikedPostIds
 } from "../services/postService";
 
 import "./ClubPosts.css";
 
 import PostOptionsMenu from "../components/PostOptionsMenu";
 import FormattedContent from "../components/FormattedContent";
+import LikeButton from "../components/LikeButton";
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
@@ -191,6 +193,7 @@ function ClubDetails({ user }) {
   const [hasPendingRequest, setHasPendingRequest] = useState(false);
 
   const [posts, setPosts] = useState([]);
+  const [likedPostIds, setLikedPostIds] = useState(() => new Set());
   const [cycles, setCycles] = useState([]);
 
   const [selectedAreaType, setSelectedAreaType] = useState("general");
@@ -209,7 +212,6 @@ function ClubDetails({ user }) {
   const [cropSrc, setCropSrc] = useState(null);
   const [photoMessage, setPhotoMessage] = useState("");
 
-  // Formulário de criação de ciclo
   const [showCreateCycleForm, setShowCreateCycleForm] = useState(false);
   const [cycleTitle, setCycleTitle] = useState("");
   const [cycleDescription, setCycleDescription] = useState("");
@@ -217,7 +219,6 @@ function ClubDetails({ user }) {
   const [cycleStartAt, setCycleStartAt] = useState("");
   const [cycleEndAt, setCycleEndAt] = useState("");
 
-  // Formulário de edição de ciclo
   const [editingCycleId, setEditingCycleId] = useState(null);
   const [editCycleTitle, setEditCycleTitle] = useState("");
   const [editCycleDescription, setEditCycleDescription] = useState("");
@@ -268,13 +269,27 @@ function ClubDetails({ user }) {
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
+  async function syncLikedPosts(postsList) {
+    if (user?.uid && Array.isArray(postsList) && postsList.length > 0) {
+      const likedSet = await getUserLikedPostIds(
+        user.uid,
+        postsList.map((p) => p.id)
+      );
+      setLikedPostIds(likedSet);
+    } else {
+      setLikedPostIds(new Set());
+    }
+  }
+
   async function loadPosts(areaType, cycleId = null) {
     try {
       const postsList = await getClubPosts(clubId, areaType, cycleId);
       setPosts(postsList);
+      await syncLikedPosts(postsList);
     } catch (error) {
       console.error("Erro ao carregar publicações:", error);
       setPosts([]);
+      setLikedPostIds(new Set());
       setMessage("Não foi possível carregar as publicações.");
     }
   }
@@ -399,8 +414,10 @@ function ClubDetails({ user }) {
 
         const postsList = await getClubPosts(clubId, areaType, cycleId);
         setPosts(postsList);
+        await syncLikedPosts(postsList);
       } else {
         setPosts([]);
+        setLikedPostIds(new Set());
       }
     } catch (error) {
       console.error("Erro ao carregar clube:", error);
@@ -1450,7 +1467,7 @@ function ClubDetails({ user }) {
             </section>
           )}
 
-        {/* Faixa compacta para telas pequenas (<= 900px): progresso do ciclo + Sobre/Membros */}
+        {/* Faixa compacta para telas pequenas (<= 900px) */}
         <div className="mobile-club-context-bar">
           {cycleTimeline && cycleTimeline.mode === "active" && (
             <div className="mobile-cycle-pill">
@@ -1496,7 +1513,7 @@ function ClubDetails({ user }) {
           </div>
         </div>
 
-        {/* Layout de duas colunas no desktop: Feed + Busca/Filtros | Lateral Direita */}
+        {/* Layout de duas colunas no desktop */}
         <div className="editorial-workspace-grid">
           <section className="club-posts-section">
             <div className="club-posts-heading">
@@ -1705,13 +1722,49 @@ function ClubDetails({ user }) {
                             ))}
                           </div>
                         )}
+                      </Link>
 
-                        <small className="post-open-label">
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          marginTop: "10px",
+                          gap: "12px"
+                        }}
+                      >
+                        <LikeButton
+                          postId={post.id}
+                          clubId={clubId}
+                          user={user}
+                          initialLiked={likedPostIds.has(post.id)}
+                          initialCount={post.likesCount || 0}
+                          onChange={({ liked, likesCount }) => {
+                            setLikedPostIds((prev) => {
+                              const next = new Set(prev);
+                              if (liked) next.add(post.id);
+                              else next.delete(post.id);
+                              return next;
+                            });
+                            setPosts((prev) =>
+                              prev.map((item) =>
+                                item.id === post.id
+                                  ? { ...item, likesCount }
+                                  : item
+                              )
+                            );
+                          }}
+                        />
+
+                        <Link
+                          to={`/clube/${clubId}/post/${post.id}`}
+                          className="post-open-label"
+                        >
                           {hasPostSpoiler
                             ? "Publicação com spoiler — abrir para ver aviso →"
                             : "Abrir publicação →"}
-                        </small>
-                      </Link>
+                        </Link>
+                      </div>
                     </article>
                   );
                 })}
@@ -1984,7 +2037,7 @@ function ClubDetails({ user }) {
           </div>
         )}
 
-        {/* Modal "Sobre o clube" (especialmente útil no mobile) */}
+        {/* Modal "Sobre o clube" */}
         {aboutModalOpen && (
           <div
             className="ec-modal-backdrop"

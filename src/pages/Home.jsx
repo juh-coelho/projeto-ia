@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import * as clubService from "../services/clubService";
 import * as postService from "../services/postService";
 import FormattedContent from "../components/FormattedContent";
+import LikeButton from "../components/LikeButton";
 import "./Home.css";
 
 const DAY_MS = 1000 * 60 * 60 * 24;
@@ -39,6 +40,7 @@ function Home({ user }) {
   const [clubs, setClubs] = useState([]);
   const [cycleHighlights, setCycleHighlights] = useState([]);
   const [feedPosts, setFeedPosts] = useState([]);
+  const [likedPostIds, setLikedPostIds] = useState(() => new Set());
   const [feedFilter, setFeedFilter] = useState("all"); // all | no-spoiler | featured
   const [loading, setLoading] = useState(true);
 
@@ -169,11 +171,28 @@ function Home({ user }) {
             return db - da;
           });
 
+          const topPosts = collected.slice(0, 12);
+
           if (active) {
-            setFeedPosts(collected.slice(0, 12));
+            setFeedPosts(topPosts);
+          }
+
+          if (
+            user?.uid &&
+            topPosts.length > 0 &&
+            typeof postService.getUserLikedPostIds === "function"
+          ) {
+            const likedSet = await postService.getUserLikedPostIds(
+              user.uid,
+              topPosts.map((p) => p.id)
+            );
+            if (active) setLikedPostIds(likedSet);
+          } else if (active) {
+            setLikedPostIds(new Set());
           }
         } else if (active) {
           setFeedPosts([]);
+          setLikedPostIds(new Set());
         }
       } catch (error) {
         console.error("Erro ao carregar página inicial:", error);
@@ -359,13 +378,47 @@ function Home({ user }) {
                           />
                         </div>
                       </div>
+                    </Link>
 
-                      <span className="ec-home-read-more">
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        marginTop: "10px",
+                        gap: "12px"
+                      }}
+                    >
+                      <LikeButton
+                        postId={post.id}
+                        clubId={post.clubId}
+                        user={user}
+                        initialLiked={likedPostIds.has(post.id)}
+                        initialCount={post.likesCount || 0}
+                        onChange={({ liked, likesCount }) => {
+                          setLikedPostIds((prev) => {
+                            const next = new Set(prev);
+                            if (liked) next.add(post.id);
+                            else next.delete(post.id);
+                            return next;
+                          });
+                          setFeedPosts((prev) =>
+                            prev.map((item) =>
+                              item.id === post.id ? { ...item, likesCount } : item
+                            )
+                          );
+                        }}
+                      />
+
+                      <Link
+                        to={`/clube/${post.clubId}/post/${post.id}`}
+                        className="ec-home-read-more"
+                      >
                         {hasSpoiler
                           ? "Publicação com spoiler — abrir para revelar →"
                           : "Ler discussão →"}
-                      </span>
-                    </Link>
+                      </Link>
+                    </div>
                   </article>
                 );
               })}
