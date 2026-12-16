@@ -1,3 +1,4 @@
+import SearchResults from "./pages/SearchResults";
 import { useState, useEffect } from "react";
 import { Routes, Route, Navigate, useLocation, Link } from "react-router-dom";
 import { sendPasswordResetEmail } from "firebase/auth";
