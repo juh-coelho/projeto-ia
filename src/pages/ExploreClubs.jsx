@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getClubs } from "../services/clubService";
+import ClubAvatar from "../components/ClubAvatar";
 import "./ExploreClubs.css";
 
 function formatDate(timestamp) {
@@ -324,6 +325,8 @@ function ExploreClubs({ user }) {
                   {club.visibility === "public" ? "Público" : "Privado"}
                 </span>
               </div>
+
+              <ClubAvatar name={club.name} photoURL={club.photoURL} />
 
               <h2>{club.name}</h2>
 

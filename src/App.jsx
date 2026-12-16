@@ -23,6 +23,7 @@ import ExploreClubs from "./pages/ExploreClubs";
 import ClubDetails from "./pages/ClubDetails";
 import ManageRequests from "./pages/ManageRequests";
 import PostDetails from "./pages/PostDetails";
+import Profile from "./pages/Profile";
 
 import "./App.css";
 
@@ -278,14 +279,7 @@ function App() {
             path="/perfil"
             element={
               <ProtectedRoute user={user}>
-                <main className="club-details">
-                  <div className="editorial-shell">
-                    <h1>Meu perfil</h1>
-                    <p className="editorial-club-description">
-                      {user?.displayName || "Leitor"} · {user?.email}
-                    </p>
-                  </div>
-                </main>
+                <Profile user={user} />
               </ProtectedRoute>
             }
           />

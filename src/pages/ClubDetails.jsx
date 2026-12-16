@@ -9,12 +9,22 @@ import {
   hasPendingJoinRequest,
   joinPublicClub,
   leaveClub,
-  getClubCycles,
+getClubCycles,
   createClubCycle,
   updateClubCycle,
-  deleteClubCycle
+  deleteClubCycle,
+  updateClubPhoto
 } from "../services/clubService";
 
+import ImageCropper from "../components/common/ImageCropper";
+import {
+  ACCEPTED_IMAGE_TYPES,
+  AVATAR_OUTPUT,
+  MAX_AVATAR_LENGTH,
+  readFileAsDataUrl,
+  validateImageFile
+} from "../utils/imageUtils";
+import ClubAvatar from "../components/ClubAvatar";
 import {
   getClubPosts,
   deleteClubPost,
@@ -196,6 +206,8 @@ function ClubDetails({ user }) {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [cropSrc, setCropSrc] = useState(null);
+  const [photoMessage, setPhotoMessage] = useState("");
 
   // Formulário de criação de ciclo
   const [showCreateCycleForm, setShowCreateCycleForm] = useState(false);
@@ -481,6 +493,46 @@ function ClubDetails({ user }) {
     }
   }
 
+  async function handlePhotoChange(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setPhotoMessage("");
+
+    try {
+      validateImageFile(file);
+      setCropSrc(await readFileAsDataUrl(file));
+    } catch (error) {
+      setPhotoMessage(error.message);
+    }
+  }
+
+  async function handleCropConfirm(dataUrl) {
+    try {
+      await updateClubPhoto(clubId, dataUrl);
+      setClub((current) => ({ ...current, photoURL: dataUrl }));
+      setPhotoMessage("Foto do clube atualizada.");
+      setCropSrc(null);
+    } catch (error) {
+      console.error("Erro ao salvar foto:", error);
+      throw new Error("Não foi possível salvar a imagem. Tente novamente.");
+    }
+  }
+
+  async function handleRemovePhoto() {
+    setPhotoMessage("");
+
+    try {
+      await updateClubPhoto(clubId, null);
+      setClub((current) => ({ ...current, photoURL: null }));
+      setPhotoMessage("Foto do clube removida.");
+    } catch (error) {
+      console.error("Erro ao remover foto:", error);
+      setPhotoMessage("Não foi possível remover a foto.");
+    }
+  }
+
   async function handleDeletePost(post) {
     if (
       !window.confirm(
@@ -712,7 +764,7 @@ function ClubDetails({ user }) {
     (cycle) => cycle.status === "scheduled"
   );
 
-  const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
+const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
   const selectedPastCycle = pastCycles.find(
     (cycle) => selectedAreaType === "cycle" && cycle.id === selectedCycleId
   );
@@ -761,6 +813,34 @@ function ClubDetails({ user }) {
                 )}
               </div>
 
+             <ClubAvatar name={club.name} photoURL={club.photoURL} size={96} />
+
+              {isAdmin && (
+                <div>
+                  <label>
+                    Alterar foto:{" "}
+                    <input
+                      type="file"
+                      accept={ACCEPTED_IMAGE_TYPES}
+                      onChange={handlePhotoChange}
+                      disabled={actionLoading}
+                    />
+                  </label>
+
+                  {club.photoURL && (
+                    <button
+                      type="button"
+                      className="editorial-btn-ghost"
+                      onClick={handleRemovePhoto}
+                      disabled={actionLoading}
+                    >
+                      Remover foto
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {photoMessage && <p role="status">{photoMessage}</p>}
               <h1>{club.name}</h1>
               <p className="editorial-club-description">{club.description}</p>
 
@@ -1855,7 +1935,20 @@ function ClubDetails({ user }) {
             </div>
           </div>
         )}
-      </div>
+</div>
+
+      {cropSrc && (
+        <ImageCropper
+          imageSrc={cropSrc}
+          aspect={1}
+          output={AVATAR_OUTPUT}
+          maxLength={MAX_AVATAR_LENGTH}
+          cropShape="rect"
+          title="Recortar foto do clube"
+          onConfirm={handleCropConfirm}
+          onCancel={() => setCropSrc(null)}
+        />
+      )}
     </main>
   );
 }

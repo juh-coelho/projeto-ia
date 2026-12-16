@@ -13,6 +13,7 @@ import {
 } from "../services/clubService";
 
 import { createClubPost } from "../services/postService";
+import PostImagePicker from "../components/common/PostImagePicker";
 import { getPostOptions } from "../data/postCategories";
 import RichTextEditor from "../components/RichTextEditor";
 
@@ -43,6 +44,8 @@ function CreatePost({ user }) {
 
   const [hasSpoiler, setHasSpoiler] = useState(false);
   const [spoilerDescription, setSpoilerDescription] = useState("");
+
+  const [postImage, setPostImage] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
@@ -172,7 +175,9 @@ function CreatePost({ user }) {
         areaType,
         cycleId,
         hasSpoiler,
-        spoilerDescription: hasSpoiler ? spoilerDescription.trim() : null
+        spoilerDescription: hasSpoiler ? spoilerDescription.trim() : null,
+        image: postImage?.image || null,
+        imageThumb: postImage?.thumb || null
       });
 
       navigate(backUrl);
@@ -325,6 +330,16 @@ function CreatePost({ user }) {
                 />
               </div>
             )}
+          </div>
+
+          <div className="create-post-image">
+            <label>Imagem (opcional)</label>
+
+            <PostImagePicker
+              value={postImage}
+              onChange={setPostImage}
+              disabled={publishing}
+            />
           </div>
 
           <div className="create-post-tags">

@@ -336,6 +336,27 @@ function Header({
             </div>
           )}
         </div>
+
+        {/* Conteúdo da branch main (cabeçalho antigo) */}
+        <nav className="header-nav">
+          <Link to="/">Início</Link>
+          <Link to="/explorar">Explorar clubes</Link>
+          <Link to="/pessoas">Pessoas</Link>
+        </nav>
+
+        <div className="header-user">
+          {user ? (
+            <>
+              <Link to="/perfil">Meu perfil</Link>
+              <button onClick={onLogout}>Sair</button>
+            </>
+          ) : (
+            <>
+              <Link to="/login">Entrar</Link>
+              <Link to="/cadastro">Cadastrar</Link>
+            </>
+          )}
+        </div>
       </div>
     </header>
   );

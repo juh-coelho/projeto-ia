@@ -17,6 +17,7 @@ import {
 
 import FormattedContent from "../components/FormattedContent";
 import PostOptionsMenu from "../components/PostOptionsMenu";
+import PostImage from "../components/common/PostImage";
 
 import "./PostDetails.css";
 
@@ -365,6 +366,12 @@ function PostDetails({ user }) {
           <strong>{post.authorName || "Usuário"}</strong>
           <span>{formatDateTime(post.createdAt)}</span>
         </div>
+
+        <PostImage
+          postId={post.id}
+          hasImage={post.hasImage}
+          alt={`Imagem da publicação: ${post.title || "sem título"}`}
+        />
 
         <FormattedContent content={post.content} />
 

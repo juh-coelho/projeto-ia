@@ -1,0 +1,42 @@
+.post-image-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.post-image-picker-preview {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.post-image-picker-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.post-image-picker-format {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+}
+
+.post-image-picker-controls button {
+  padding: 8px 12px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.post-image-picker-controls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.post-image-picker-error {
+  margin: 0;
+  color: #b3261e;
+}

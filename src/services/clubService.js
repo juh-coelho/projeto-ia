@@ -36,6 +36,7 @@ async function getUserPublicName(userId, fallback = "Usuário") {
   }
 }
 
+// Todos os membros terão o ID: clubId_userId.
 function getMembershipRef(clubId, userId) {
   return doc(db, "clubMembers", `${clubId}_${userId}`);
 }
@@ -68,6 +69,7 @@ async function ensureGeneralArea(clubId) {
   return areaId;
 }
 
+// Garante que o criador também esteja registrado como administrador.
 async function ensureCreatorMembership(clubId, clubData) {
   const currentUser = auth.currentUser;
 
@@ -153,6 +155,7 @@ export async function createClub(clubData, user) {
     format: clubData.format,
     creatorId: user.uid,
     creatorName,
+    photoURL: clubData.photoURL || null,
     status: "active",
     createdAt: serverTimestamp()
   });
@@ -170,7 +173,12 @@ export async function createClub(clubData, user) {
   return clubRef.id;
 }
 
-// Buscar participação de um usuário.
+// Trocar ou remover (null) a foto do clube. As regras exigem ser administrador.
+export async function updateClubPhoto(clubId, photoURL) {
+  await updateDoc(doc(db, "clubs", clubId), { photoURL });
+}
+
+// Buscar participação de um usuário pelo ID padronizado.
 export async function getClubMembership(clubId, userId) {
   if (!userId) return null;
 
@@ -190,7 +198,8 @@ export async function hasJoinedClub(clubId, userId) {
   return Boolean(membership);
 }
 
-// Buscar membros de um clube.
+// Buscar os membros de um clube.
+// O Firestore também verifica se o usuário tem permissão.
 export async function getClubMembers(clubId) {
   const membersQuery = query(
     collection(db, "clubMembers"),
@@ -218,6 +227,8 @@ export async function getClubMembers(clubId) {
 }
 
 // Buscar clubes.
+// A quantidade de membros de um clube privado só é consultada
+// quando o usuário é participante ou criador.
 export async function getClubs(userId = null) {
   const clubsSnapshot = await getDocs(collection(db, "clubs"));
 
@@ -234,8 +245,7 @@ export async function getClubs(userId = null) {
         ? await getClubMembership(clubId, userId)
         : null;
 
-      const isMember =
-        Boolean(membership) ||
+      const isMember = Boolean(membership) ||
         Boolean(userId && clubData.creatorId === userId);
 
       const canSeeMembers =
@@ -264,8 +274,7 @@ export async function getClubs(userId = null) {
         creatorName,
         memberCount,
         isMember,
-        myRole:
-          membership?.role ||
+        myRole: membership?.role ||
           (userId && clubData.creatorId === userId ? "admin" : null)
       };
     })
@@ -744,7 +753,7 @@ export async function requestToJoinClub(clubId, user) {
   });
 }
 
-// Buscar solicitações pendentes.
+// Buscar solicitações pendentes de um clube.
 export async function getClubJoinRequests(clubId) {
   const requestsQuery = query(
     collection(db, "joinRequests"),
@@ -828,7 +837,7 @@ export async function rejectJoinRequest(requestId) {
   });
 }
 
-// Verificar solicitação pendente.
+// Verificar se existe solicitação pendente.
 export async function hasPendingJoinRequest(clubId, userId) {
   const pendingQuery = query(
     collection(db, "joinRequests"),
@@ -840,4 +849,63 @@ export async function hasPendingJoinRequest(clubId, userId) {
   const snapshot = await getDocs(pendingQuery);
 
   return !snapshot.empty;
+}
+
+// Buscar os clubes dos quais um usuário participa.
+// Também inclui clubes criados por ele que ainda não tenham o registro de membro.
+export async function getUserClubs(userId) {
+  if (!userId) return [];
+
+  const membershipsQuery = query(
+    collection(db, "clubMembers"),
+    where("userId", "==", userId)
+  );
+
+  const createdQuery = query(
+    collection(db, "clubs"),
+    where("creatorId", "==", userId)
+  );
+
+  const [membershipsSnapshot, createdSnapshot] = await Promise.all([
+    getDocs(membershipsQuery),
+    getDocs(createdQuery)
+  ]);
+
+  const roles = new Map();
+  const clubs = new Map();
+
+  membershipsSnapshot.docs.forEach((document) => {
+    const membership = document.data();
+    roles.set(membership.clubId, membership.role);
+  });
+
+  createdSnapshot.docs.forEach((document) => {
+    clubs.set(document.id, { id: document.id, ...document.data() });
+    roles.set(document.id, "admin");
+  });
+
+  const missingClubIds = [...roles.keys()].filter(
+    (clubId) => !clubs.has(clubId)
+  );
+
+  const loadedClubs = await Promise.all(
+    missingClubIds.map(async (clubId) => {
+      try {
+        const snapshot = await getDoc(doc(db, "clubs", clubId));
+
+        if (!snapshot.exists()) return null;
+
+        return { id: snapshot.id, ...snapshot.data() };
+      } catch (error) {
+        console.error("Não foi possível carregar o clube:", clubId, error);
+        return null;
+      }
+    })
+  );
+
+  loadedClubs.filter(Boolean).forEach((club) => clubs.set(club.id, club));
+
+  return [...clubs.values()]
+    .map((club) => ({ ...club, myRole: roles.get(club.id) || "member" }))
+    .sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR"));
 }
