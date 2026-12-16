@@ -1,5 +1,10 @@
 import { useState } from "react";
 import { createClub } from "../services/clubService";
+import {
+  prepareClubImage,
+  ACCEPTED_IMAGE_TYPES
+} from "../utils/imageUtils";
+import ClubAvatar from "../components/ClubAvatar";
 
 function CreateClub({ user }) {
   const [name, setName] = useState("");
@@ -8,12 +13,28 @@ function CreateClub({ user }) {
   const [visibility, setVisibility] = useState("public");
   const [format, setFormat] = useState("forum");
 
+  const [photoURL, setPhotoURL] = useState(null);
+
+  async function handlePhoto(event) {
+    const input = event.target;
+    const file = input.files[0];
+    if (!file) return;
+
+    try {
+      setPhotoURL(await prepareClubImage(file));
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      input.value = "";
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
 
     try {
       await createClub(
-        { name, description, category, visibility, format },
+        { name, description, category, visibility, format, photoURL },
         user
       );
 
@@ -41,6 +62,15 @@ function CreateClub({ user }) {
           placeholder="Descrição do clube"
           value={description}
           onChange={(event) => setDescription(event.target.value)}
+        />
+
+        <label htmlFor="club-photo">Foto do clube (opcional)</label>
+        <ClubAvatar name={name} photoURL={photoURL} />
+        <input
+          id="club-photo"
+          type="file"
+          accept={ACCEPTED_IMAGE_TYPES}
+          onChange={handlePhoto}
         />
 
         <label>Categoria</label>

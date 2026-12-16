@@ -8,6 +8,8 @@ import {
 } from "../services/clubService";
 
 import { createClubPost } from "../services/postService";
+import { savePostImage } from "../services/postImageService";
+import PostImagePicker from "../components/common/PostImagePicker";
 import { getPostOptions } from "../data/postCategories";
 
 import "./CreatePost.css";
@@ -23,6 +25,7 @@ function CreatePost({ user }) {
   const [category, setCategory] = useState("");
   const [tags, setTags] = useState([]);
   const [newTag, setNewTag] = useState("");
+  const [postImage, setPostImage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [message, setMessage] = useState("");
@@ -162,12 +165,24 @@ function CreatePost({ user }) {
     setMessage("");
 
     try {
-      await createClubPost(clubId, user, {
+      const postId = await createClubPost(clubId, user, {
         title,
         content,
         category,
         tags
       });
+
+      if (postImage) {
+        try {
+          await savePostImage(postId, clubId, postImage);
+        } catch (imageError) {
+          console.error("Erro ao salvar imagem da publicação:", imageError);
+
+          window.alert(
+            "A publicação foi criada, mas não foi possível salvar a imagem."
+          );
+        }
+      }
 
       navigate(`/clube/${clubId}`);
     } catch (error) {
@@ -290,6 +305,16 @@ function CreatePost({ user }) {
           <small className="format-help">
             Selecione um trecho do texto e escolha uma formatação.
           </small>
+
+          <div className="create-post-image">
+            <label>Imagem (opcional)</label>
+
+            <PostImagePicker
+              value={postImage}
+              onChange={setPostImage}
+              disabled={publishing}
+            />
+          </div>
 
           <div className="create-post-tags">
             <label>Tags</label>

@@ -13,7 +13,8 @@ import {
 } from "firebase/firestore";
 
 import { db } from "../firebase";
-import { getPublicProfile } from "./userService";
+import { getPublicProfile, getPublicDisplayName } from "./userService";
+import { deletePostImage } from "./postImageService";
 
 // ----------------------------------------
 // UTILITÁRIOS
@@ -56,6 +57,23 @@ function sortByDate(items) {
   });
 }
 
+// Substitui o nome salvo no registro pelo nome público atual do autor.
+// Se o perfil não puder ser lido, mantém o nome salvo.
+async function withCurrentAuthorNames(items, idField, nameField) {
+  const ids = [...new Set(items.map((item) => item[idField]).filter(Boolean))];
+
+  const names = new Map(
+    await Promise.all(
+      ids.map(async (id) => [id, await getPublicDisplayName(id, null)])
+    )
+  );
+
+  return items.map((item) => ({
+    ...item,
+    [nameField]: names.get(item[idField]) || item[nameField]
+  }));
+}
+
 // ----------------------------------------
 // PUBLICAÇÕES
 // ----------------------------------------
@@ -73,7 +91,13 @@ export async function getClubPosts(clubId) {
     ...document.data()
   }));
 
-  return sortPosts(posts);
+  const postsWithNames = await withCurrentAuthorNames(
+    posts,
+    "authorId",
+    "authorName"
+  );
+
+  return sortPosts(postsWithNames);
 }
 
 export async function getClubPost(postId) {
@@ -83,10 +107,18 @@ export async function getClubPost(postId) {
     return null;
   }
 
-  return {
+  const post = {
     id: snapshot.id,
     ...snapshot.data()
   };
+
+  const [postWithName] = await withCurrentAuthorNames(
+    [post],
+    "authorId",
+    "authorName"
+  );
+
+  return postWithName;
 }
 
 export async function createClubPost(clubId, user, postData) {
@@ -113,8 +145,11 @@ export async function createClubPost(clubId, user, postData) {
 
   const authorName = await getAuthorName(user);
 
-  await addDoc(collection(db, "posts"), {
+  const postRef = await addDoc(collection(db, "posts"), {
     clubId,
+    areaType: "general",
+    cycleId: null,
+    areaId: `${clubId}_general`,
     authorId: user.uid,
     authorName,
     title,
@@ -122,8 +157,11 @@ export async function createClubPost(clubId, user, postData) {
     category,
     tags,
     isPinned: false,
+    isFeatured: false,
     createdAt: serverTimestamp()
   });
+
+  return postRef.id;
 }
 
 export async function deleteClubPost(postId, clubId) {
@@ -149,6 +187,10 @@ export async function deleteClubPost(postId, clubId) {
   for (const share of sharesSnapshot.docs) {
     await deleteDoc(doc(db, "sharedPosts", share.id));
   }
+
+  // A imagem é apagada antes da publicação, pois a regra de exclusão
+  // da imagem consulta o autor da publicação.
+  await deletePostImage(postId);
 
   await deleteDoc(doc(db, "posts", postId));
 }
@@ -177,7 +219,13 @@ export async function getPostComments(postId, clubId) {
     ...document.data()
   }));
 
-  return sortByDate(comments);
+  const commentsWithNames = await withCurrentAuthorNames(
+    comments,
+    "authorId",
+    "authorName"
+  );
+
+  return sortByDate(commentsWithNames);
 }
 
 export async function createPostComment(
@@ -332,7 +380,13 @@ export async function getSharedPosts(userId) {
     })
   );
 
-  return results.filter(Boolean).sort((a, b) => {
+  const validResults = await withCurrentAuthorNames(
+    results.filter(Boolean),
+    "senderId",
+    "senderName"
+  );
+
+  return validResults.sort((a, b) => {
     const dateA = a.createdAt?.toMillis?.() || 0;
     const dateB = b.createdAt?.toMillis?.() || 0;
 

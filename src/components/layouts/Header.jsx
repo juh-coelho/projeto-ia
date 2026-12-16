@@ -19,7 +19,7 @@ function Header({ user, onLogout }) {
       <div className="header-user">
         {user ? (
           <>
-            <span>Meu perfil</span>
+            <Link to="/perfil">Meu perfil</Link>
             <button onClick={onLogout}>Sair</button>
           </>
         ) : (

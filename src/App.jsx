@@ -23,6 +23,7 @@ import ExploreClubs from "./pages/ExploreClubs";
 import ClubDetails from "./pages/ClubDetails";
 import ManageRequests from "./pages/ManageRequests";
 import PostDetails from "./pages/PostDetails";
+import Profile from "./pages/Profile";
 
 import "./App.css";
 
@@ -209,6 +210,15 @@ function App() {
           element={
             <ProtectedRoute user={user}>
               <ManageRequests />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/perfil"
+          element={
+            <ProtectedRoute user={user}>
+              <Profile user={user} />
             </ProtectedRoute>
           }
         />
