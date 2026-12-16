@@ -5,6 +5,14 @@
   box-sizing: border-box;
 }
 
+html,
+body,
+#root {
+  min-height: 100%;
+  background-color: var(--ec-bg);
+  color: var(--ec-text);
+}
+
 body {
   font-family: Arial, sans-serif;
   background-color: #f5f4f1;

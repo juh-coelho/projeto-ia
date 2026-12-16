@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
@@ -12,10 +11,12 @@ import {
   getPostComments,
   createPostComment,
   deletePostComment,
-  deleteClubPost
+  deleteClubPost,
+  togglePinPost
 } from "../services/postService";
 
 import FormattedContent from "../components/FormattedContent";
+import PostOptionsMenu from "../components/PostOptionsMenu";
 import PostImage from "../components/common/PostImage";
 
 import "./PostDetails.css";
@@ -29,6 +30,52 @@ function formatDateTime(timestamp) {
   });
 }
 
+function CommentSpoilerBody({ comment }) {
+  const [revealed, setRevealed] = useState(false);
+
+  if (!comment.hasSpoiler) {
+    return <FormattedContent content={comment.content} />;
+  }
+
+  const label = comment.spoilerDescription || "Comentário com spoiler";
+
+  return (
+    <div className="comment-spoiler-wrapper">
+      <div className="comment-spoiler-bar">
+        <span className="comment-spoiler-label">
+          Spoiler: {label}
+        </span>
+
+        <button
+          type="button"
+          className="comment-spoiler-toggle"
+          onClick={() => setRevealed((previous) => !previous)}
+        >
+          {revealed ? "Ocultar comentário" : "Mostrar comentário"}
+        </button>
+      </div>
+
+      <div
+        className={
+          revealed
+            ? "comment-spoiler-content is-revealed"
+            : "comment-spoiler-content is-blurred"
+        }
+        onClick={() => {
+          if (!revealed) setRevealed(true);
+        }}
+        title={
+          revealed
+            ? undefined
+            : `Spoiler: ${label} — clique para mostrar`
+        }
+      >
+        <FormattedContent content={comment.content} />
+      </div>
+    </div>
+  );
+}
+
 function PostDetails({ user }) {
   const { clubId, postId } = useParams();
   const navigate = useNavigate();
@@ -37,7 +84,12 @@ function PostDetails({ user }) {
   const [post, setPost] = useState(null);
   const [comments, setComments] = useState([]);
   const [membership, setMembership] = useState(null);
+
   const [commentContent, setCommentContent] = useState("");
+  const [commentHasSpoiler, setCommentHasSpoiler] = useState(false);
+  const [commentSpoilerTopic, setCommentSpoilerTopic] = useState("");
+
+  const [spoilerBypassed, setSpoilerBypassed] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [commentLoading, setCommentLoading] = useState(false);
@@ -71,7 +123,8 @@ function PostDetails({ user }) {
       }
 
       const userIsMember =
-        Boolean(userMembership) || clubData.creatorId === user?.uid;
+        Boolean(userMembership) ||
+        Boolean(user && clubData.creatorId === user.uid);
 
       if (clubData.visibility === "private" && !userIsMember) {
         setClub(null);
@@ -97,6 +150,7 @@ function PostDetails({ user }) {
   }
 
   useEffect(() => {
+    setSpoilerBypassed(false);
     loadPostData();
   }, [clubId, postId, user]);
 
@@ -113,6 +167,11 @@ function PostDetails({ user }) {
       return;
     }
 
+    if (commentHasSpoiler && !commentSpoilerTopic.trim()) {
+      setMessage("Informe sobre o que é o spoiler do comentário.");
+      return;
+    }
+
     setCommentLoading(true);
     setMessage("");
 
@@ -121,10 +180,18 @@ function PostDetails({ user }) {
         postId,
         clubId,
         user,
-        commentContent
+        commentContent,
+        {
+          hasSpoiler: commentHasSpoiler,
+          spoilerDescription: commentHasSpoiler
+            ? commentSpoilerTopic.trim()
+            : null
+        }
       );
 
       setCommentContent("");
+      setCommentHasSpoiler(false);
+      setCommentSpoilerTopic("");
 
       const updatedComments = await getPostComments(postId, clubId);
       setComments(updatedComments);
@@ -151,9 +218,11 @@ function PostDetails({ user }) {
   }
 
   async function handleDeletePost() {
-    if (!window.confirm(
-      "Tem certeza de que deseja excluir esta publicação e todos os seus comentários?"
-    )) {
+    if (
+      !window.confirm(
+        "Tem certeza de que deseja excluir esta publicação e todos os seus comentários?"
+      )
+    ) {
       return;
     }
 
@@ -163,6 +232,16 @@ function PostDetails({ user }) {
     } catch (error) {
       console.error("Erro ao excluir publicação:", error);
       setMessage("Não foi possível excluir a publicação.");
+    }
+  }
+
+  async function handleTogglePin() {
+    try {
+      await togglePinPost(postId, post.isPinned);
+      await loadPostData();
+    } catch (error) {
+      console.error("Erro ao fixar publicação:", error);
+      setMessage("Não foi possível atualizar a publicação.");
     }
   }
 
@@ -183,25 +262,101 @@ function PostDetails({ user }) {
     );
   }
 
-  const canDeletePost =
-    user && (user.uid === post.authorId || isAdmin);
+  const isPostAuthor = user?.uid === post.authorId;
+  const canDeletePost = Boolean(user && (isPostAuthor || isAdmin));
+  const canReportPost = Boolean(
+    user && isMember && (isAdmin || !isPostAuthor)
+  );
+
+  const showSpoilerModal =
+    Boolean(post.hasSpoiler) && !isPostAuthor && !spoilerBypassed;
 
   return (
     <main className="post-details-page">
+      {showSpoilerModal && (
+        <div
+          className="spoiler-warning-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="post-spoiler-modal-title"
+        >
+          <section className="spoiler-warning-modal">
+            <span className="spoiler-modal-badge">Aviso de spoiler</span>
+            <h2 id="post-spoiler-modal-title">
+              Esta publicação contém spoilers
+            </h2>
+            <p className="spoiler-modal-topic">
+              Referente a:{" "}
+              <strong>
+                {post.spoilerDescription || "Conteúdo da obra"}
+              </strong>
+            </p>
+            <p className="spoiler-modal-text">
+              Se você ainda não chegou nessa parte, pode voltar para o clube sem ver o conteúdo.
+            </p>
+
+            <div className="spoiler-modal-actions">
+              <button
+                type="button"
+                className="spoiler-btn-secondary"
+                onClick={() => navigate(`/clube/${clubId}`)}
+              >
+                Voltar para o clube
+              </button>
+
+              <button
+                type="button"
+                className="spoiler-btn-primary"
+                onClick={() => setSpoilerBypassed(true)}
+              >
+                Ver publicação mesmo assim
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
       <Link to={`/clube/${clubId}`} className="post-details-back">
         ← Voltar para {club.name}
       </Link>
 
-      <article className="post-details-card">
-        <div className="post-details-top">
-          <span className="post-details-category">
-            {post.category || "Publicação"}
-          </span>
-
-          {post.isPinned && (
-            <span className="post-details-pinned">
-              Publicação fixada
+      <article
+        className={
+          showSpoilerModal
+            ? "post-details-card post-spoiler-locked"
+            : "post-details-card"
+        }
+      >
+        <div className="post-details-card-top">
+          <div className="post-details-top">
+            <span className="post-details-category">
+              {post.category || "Publicação"}
             </span>
+
+            {post.isPinned && (
+              <span className="post-details-pinned">
+                Publicação fixada
+              </span>
+            )}
+
+            {post.hasSpoiler && (
+              <span className="post-details-spoiler-tag">
+                Spoiler: {post.spoilerDescription || "Marcado"}
+              </span>
+            )}
+          </div>
+
+          {isMember && user && (
+            <PostOptionsMenu
+              post={post}
+              user={user}
+              canDelete={canDeletePost}
+              canReport={canReportPost}
+              canShare={true}
+              canPin={isAdmin}
+              onDelete={handleDeletePost}
+              onTogglePin={handleTogglePin}
+            />
           )}
         </div>
 
@@ -214,6 +369,7 @@ function PostDetails({ user }) {
 
         <PostImage
           postId={post.id}
+          hasImage={post.hasImage}
           alt={`Imagem da publicação: ${post.title || "sem título"}`}
         />
 
@@ -224,18 +380,6 @@ function PostDetails({ user }) {
             {post.tags.map((tag) => (
               <span key={tag}>#{tag}</span>
             ))}
-          </div>
-        )}
-
-        {canDeletePost && (
-          <div className="post-details-actions">
-            <button
-              type="button"
-              className="post-delete-button"
-              onClick={handleDeletePost}
-            >
-              Excluir publicação
-            </button>
           </div>
         )}
       </article>
@@ -255,6 +399,35 @@ function PostDetails({ user }) {
               rows={3}
               required
             />
+
+            <div className="comment-spoiler-box">
+              <label className="comment-spoiler-checkbox">
+                <input
+                  type="checkbox"
+                  checked={commentHasSpoiler}
+                  onChange={(event) => {
+                    setCommentHasSpoiler(event.target.checked);
+                    if (!event.target.checked) {
+                      setCommentSpoilerTopic("");
+                    }
+                  }}
+                />
+                <span>Este comentário contém spoiler</span>
+              </label>
+
+              {commentHasSpoiler && (
+                <input
+                  type="text"
+                  className="comment-spoiler-input"
+                  value={commentSpoilerTopic}
+                  onChange={(event) =>
+                    setCommentSpoilerTopic(event.target.value)
+                  }
+                  placeholder="Sobre o que é o spoiler? (ex.: Capítulo 4)"
+                  required
+                />
+              )}
+            </div>
 
             <button
               type="submit"
@@ -300,7 +473,7 @@ function PostDetails({ user }) {
                     )}
                   </div>
 
-                  <p>{comment.content}</p>
+                  <CommentSpoilerBody comment={comment} />
                 </article>
               );
             })}

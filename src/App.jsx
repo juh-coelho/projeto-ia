@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { Routes, Route, Navigate, useLocation, Link } from "react-router-dom";
 
@@ -14,6 +13,7 @@ import {
   ensurePublicProfile
 } from "./services/userService";
 
+import AppLayout from "./components/layouts/AppLayout";
 import Header from "./components/layouts/Header.jsx";
 import Home from "./pages/Home";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
@@ -42,6 +42,25 @@ function App() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [theme, setTheme] = useState(() => {
+    return localStorage.getItem("ec-theme") || "light";
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("ec-theme", theme);
+  }, [theme]);
+
+  function handleToggleTheme() {
+    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+  }
+
+  // Fecha o drawer mobile automaticamente ao navegar
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     const unsubscribe = observeAuthState((currentUser) => {
@@ -117,11 +136,16 @@ function App() {
 
   return (
     <>
-      <Header user={user} onLogout={handleLogout} />
+      <Header
+        user={user}
+        onLogout={handleLogout}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onOpenMobileMenu={() => setMobileMenuOpen(true)}
+      />
 
       <Routes>
-        <Route path="/" element={<Home />} />
-
+        {/* Telas de autenticação fora do AppLayout */}
         <Route
           path="/:authPage"
           element={
@@ -181,56 +205,99 @@ function App() {
           }
         />
 
+        {/* Rotas principais com Header + Sidebar recolhível / Drawer mobile */}
         <Route
-          path="/explorar"
-          element={<ExploreClubs user={user} />}
-        />
-
-        <Route
-          path="/clube/:clubId"
-          element={<ClubDetails user={user} />}
-        />
-
-        <Route
-          path="/clube/:clubId/nova-publicacao"
           element={
-            <ProtectedRoute user={user}>
-              <CreatePost user={user} />
-            </ProtectedRoute>
+            <AppLayout
+              user={user}
+              mobileMenuOpen={mobileMenuOpen}
+              onCloseMobileMenu={() => setMobileMenuOpen(false)}
+            />
           }
-        />
+        >
+          <Route path="/" element={<Home />} />
 
-        <Route
-          path="/clube/:clubId/post/:postId"
-          element={<PostDetails user={user} />}
-        />
+          <Route
+            path="/explorar"
+            element={<ExploreClubs user={user} />}
+          />
 
-        <Route
-          path="/clube/:clubId/solicitacoes"
-          element={
-            <ProtectedRoute user={user}>
-              <ManageRequests />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/clube/:clubId"
+            element={<ClubDetails user={user} />}
+          />
 
-        <Route
-          path="/perfil"
-          element={
-            <ProtectedRoute user={user}>
-              <Profile user={user} />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/clube/:clubId/nova-publicacao"
+            element={
+              <ProtectedRoute user={user}>
+                <CreatePost user={user} />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/criar-clube"
-          element={
-            <ProtectedRoute user={user}>
-              <CreateClub user={user} />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/clube/:clubId/post/:postId"
+            element={<PostDetails user={user} />}
+          />
+
+          <Route
+            path="/clube/:clubId/solicitacoes"
+            element={
+              <ProtectedRoute user={user}>
+                <ManageRequests />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/criar-clube"
+            element={
+              <ProtectedRoute user={user}>
+                <CreateClub user={user} />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/notificacoes"
+            element={
+              <ProtectedRoute user={user}>
+                <main className="club-details">
+                  <div className="editorial-shell">
+                    <h1>Notificações</h1>
+                    <p className="editorial-state">
+                      Nenhuma notificação nova por enquanto.
+                    </p>
+                  </div>
+                </main>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/perfil"
+            element={
+              <ProtectedRoute user={user}>
+                <Profile user={user} />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/pessoas"
+            element={
+              <main className="club-details">
+                <div className="editorial-shell">
+                  <h1>Pessoas</h1>
+                  <p className="editorial-state">
+                    Diretório de membros da comunidade em breve.
+                  </p>
+                </div>
+              </main>
+            }
+          />
+        </Route>
       </Routes>
     </>
   );

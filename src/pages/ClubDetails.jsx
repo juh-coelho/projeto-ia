@@ -1,6 +1,5 @@
-
-import { useState, useEffect } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { useParams, Link, useSearchParams } from "react-router-dom";
 
 import {
   getClubById,
@@ -10,6 +9,10 @@ import {
   hasPendingJoinRequest,
   joinPublicClub,
   leaveClub,
+getClubCycles,
+  createClubCycle,
+  updateClubCycle,
+  deleteClubCycle,
   updateClubPhoto
 } from "../services/clubService";
 
@@ -22,27 +25,50 @@ import {
   validateImageFile
 } from "../utils/imageUtils";
 import ClubAvatar from "../components/ClubAvatar";
-
-import { getClubPosts } from "../services/postService";
+import {
+  getClubPosts,
+  deleteClubPost,
+  togglePinPost,
+  toggleFeaturePost
+} from "../services/postService";
 
 import "./ClubPosts.css";
 
-import {
-  deleteClubPost,
-  togglePinPost
-} from "../services/postService";
-
 import PostOptionsMenu from "../components/PostOptionsMenu";
+import FormattedContent from "../components/FormattedContent";
+
+const DAY_MS = 1000 * 60 * 60 * 24;
+
+function toDateObj(timestamp) {
+  if (!timestamp) return null;
+  if (typeof timestamp.toDate === "function") return timestamp.toDate();
+  if (timestamp instanceof Date) return timestamp;
+  const parsed = new Date(timestamp);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
 
 function formatDate(timestamp) {
-  if (!timestamp?.toDate) return "Data não disponível";
-  return timestamp.toDate().toLocaleDateString("pt-BR");
+  const date = toDateObj(timestamp);
+  if (!date) return "Data não disponível";
+  return date.toLocaleDateString("pt-BR");
+}
+
+function formatDateInput(timestamp) {
+  const date = toDateObj(timestamp);
+  if (!date) return "";
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
 }
 
 function formatDateTime(timestamp) {
-  if (!timestamp?.toDate) return "Agora mesmo";
+  const date = toDateObj(timestamp);
+  if (!date) return "Agora mesmo";
 
-  return timestamp.toDate().toLocaleString("pt-BR", {
+  return date.toLocaleString("pt-BR", {
     dateStyle: "short",
     timeStyle: "short"
   });
@@ -53,15 +79,129 @@ function formatRole(role) {
   return "Membro";
 }
 
+function formatCycleStatus(status) {
+  if (status === "active") return "Em andamento";
+  if (status === "scheduled") return "Agendado";
+  if (status === "finished") return "Encerrado";
+  return "";
+}
+
+function isValidHttpUrl(value) {
+  const trimmed = String(value || "").trim();
+  if (!trimmed) return false;
+
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function getCycleCoverSrc(cycle) {
+  if (!cycle) return "";
+  const raw =
+    cycle.coverImageUrl ||
+    cycle.coverUrl ||
+    cycle.imageUrl ||
+    cycle.cover ||
+    "";
+  return String(raw).trim();
+}
+
+function getInitials(name = "") {
+  const parts = String(name || "")
+    .replace(/^@/, "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (parts.length === 0) return "EC";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getCycleTimelineInfo(activeCycle, upcomingCycles = []) {
+  const now = new Date();
+
+  if (activeCycle) {
+    const start = toDateObj(activeCycle.startAt);
+    const end = toDateObj(activeCycle.endAt);
+
+    if (start && end && end > start) {
+      const totalDays = Math.max(1, Math.round((end - start) / DAY_MS));
+      const elapsedDays = Math.min(
+        totalDays,
+        Math.max(1, Math.floor((now - start) / DAY_MS) + 1)
+      );
+      const remainingDays = Math.max(0, Math.ceil((end - now) / DAY_MS));
+      const progressPercent = Math.min(
+        100,
+        Math.max(0, Math.round(((now - start) / (end - start)) * 100))
+      );
+
+      return {
+        mode: "active",
+        cycle: activeCycle,
+        totalDays,
+        elapsedDays,
+        remainingDays,
+        progressPercent
+      };
+    }
+
+    return {
+      mode: "active",
+      cycle: activeCycle,
+      totalDays: null,
+      elapsedDays: null,
+      remainingDays: null,
+      progressPercent: 50
+    };
+  }
+
+  const nextUpcoming = [...upcomingCycles]
+    .map((c) => ({ cycle: c, start: toDateObj(c.startAt) }))
+    .filter((item) => Boolean(item.start))
+    .sort((a, b) => a.start - b.start)[0];
+
+  if (nextUpcoming) {
+    const daysUntilStart = Math.max(
+      0,
+      Math.ceil((nextUpcoming.start - now) / DAY_MS)
+    );
+    return {
+      mode: "upcoming",
+      cycle: nextUpcoming.cycle,
+      daysUntilStart
+    };
+  }
+
+  return { mode: "empty", cycle: null };
+}
+
 function ClubDetails({ user }) {
   const { clubId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [club, setClub] = useState(null);
   const [members, setMembers] = useState([]);
   const [membership, setMembership] = useState(null);
   const [isMember, setIsMember] = useState(false);
   const [hasPendingRequest, setHasPendingRequest] = useState(false);
+
   const [posts, setPosts] = useState([]);
+  const [cycles, setCycles] = useState([]);
+
+  const [selectedAreaType, setSelectedAreaType] = useState("general");
+  const [selectedCycleId, setSelectedCycleId] = useState(null);
+
+  const [openDropdown, setOpenDropdown] = useState(null);
+  const [sortAscending, setSortAscending] = useState(false);
+  const [postFilter, setPostFilter] = useState("all");
+  const [localSearch, setLocalSearch] = useState(searchParams.get("q") || "");
+  const [membersModalOpen, setMembersModalOpen] = useState(false);
+  const [aboutModalOpen, setAboutModalOpen] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -69,11 +209,77 @@ function ClubDetails({ user }) {
   const [cropSrc, setCropSrc] = useState(null);
   const [photoMessage, setPhotoMessage] = useState("");
 
+  // Formulário de criação de ciclo
+  const [showCreateCycleForm, setShowCreateCycleForm] = useState(false);
+  const [cycleTitle, setCycleTitle] = useState("");
+  const [cycleDescription, setCycleDescription] = useState("");
+  const [cycleCoverImageUrl, setCycleCoverImageUrl] = useState("");
+  const [cycleStartAt, setCycleStartAt] = useState("");
+  const [cycleEndAt, setCycleEndAt] = useState("");
+
+  // Formulário de edição de ciclo
+  const [editingCycleId, setEditingCycleId] = useState(null);
+  const [editCycleTitle, setEditCycleTitle] = useState("");
+  const [editCycleDescription, setEditCycleDescription] = useState("");
+  const [editCycleCoverImageUrl, setEditCycleCoverImageUrl] = useState("");
+  const [editCycleStartAt, setEditCycleStartAt] = useState("");
+  const [editCycleEndAt, setEditCycleEndAt] = useState("");
+
+  const [brokenCoverIds, setBrokenCoverIds] = useState({});
+  const dropdownsContainerRef = useRef(null);
+
   const isCreator = Boolean(user && club?.creatorId === user.uid);
   const myRole = isCreator ? "admin" : membership?.role;
   const isAdmin = myRole === "admin";
+  const isArchived = club?.status === "archived";
 
-  async function loadClubData() {
+  const urlQuery = searchParams.get("q") || "";
+
+  useEffect(() => {
+    setLocalSearch(urlQuery);
+  }, [urlQuery]);
+
+  function handleSearchInputChange(value) {
+    setLocalSearch(value);
+    const nextParams = new URLSearchParams(searchParams);
+    if (value.trim()) {
+      nextParams.set("q", value);
+    } else {
+      nextParams.delete("q");
+    }
+    setSearchParams(nextParams, { replace: true });
+  }
+
+  function markCoverAsBroken(key) {
+    setBrokenCoverIds((prev) => ({ ...prev, [key]: true }));
+  }
+
+  useEffect(() => {
+    function handleOutsideClick(event) {
+      if (
+        dropdownsContainerRef.current &&
+        !dropdownsContainerRef.current.contains(event.target)
+      ) {
+        setOpenDropdown(null);
+      }
+    }
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
+  async function loadPosts(areaType, cycleId = null) {
+    try {
+      const postsList = await getClubPosts(clubId, areaType, cycleId);
+      setPosts(postsList);
+    } catch (error) {
+      console.error("Erro ao carregar publicações:", error);
+      setPosts([]);
+      setMessage("Não foi possível carregar as publicações.");
+    }
+  }
+
+  async function loadClubData(preferredArea = null) {
     setLoading(true);
 
     try {
@@ -86,6 +292,7 @@ function ClubDetails({ user }) {
         setMembership(null);
         setIsMember(false);
         setPosts([]);
+        setCycles([]);
         return;
       }
 
@@ -102,8 +309,7 @@ function ClubDetails({ user }) {
       setMembership(userMembership);
       setIsMember(userIsMember);
 
-      const canSeeMembers =
-        clubData.visibility === "public" || userIsMember;
+      const canSeeMembers = clubData.visibility === "public" || userIsMember;
 
       if (canSeeMembers) {
         const membersList = await getClubMembers(clubId);
@@ -119,8 +325,79 @@ function ClubDetails({ user }) {
         setHasPendingRequest(false);
       }
 
+      let loadedCycles = [];
+
+      if (clubData.format === "cycles") {
+        loadedCycles = await getClubCycles(clubId);
+      }
+
+      setCycles(loadedCycles);
+      setBrokenCoverIds({});
+
       if (clubData.visibility === "public" || userIsMember) {
-        const postsList = await getClubPosts(clubId);
+        let areaType = preferredArea?.areaType || selectedAreaType;
+        let cycleId =
+          preferredArea !== null
+            ? preferredArea.cycleId || null
+            : selectedCycleId;
+
+        const hasAreaInUrl = !preferredArea && searchParams.has("area");
+        const requestedArea = searchParams.get("area");
+        const requestedCycleId = searchParams.get("cycleId");
+
+        if (hasAreaInUrl) {
+          areaType = requestedArea;
+          cycleId = requestedCycleId;
+        }
+
+        if (clubData.format === "cycles") {
+          const selectedCycleExists = loadedCycles.some(
+            (cycle) => cycle.id === cycleId
+          );
+
+          if (areaType === "cycle" && !selectedCycleExists) {
+            areaType = "general";
+            cycleId = null;
+          }
+
+          if (!preferredArea && !hasAreaInUrl && !cycleId) {
+            const activeCycle = loadedCycles.find(
+              (cycle) => cycle.status === "active"
+            );
+
+            if (activeCycle) {
+              areaType = "cycle";
+              cycleId = activeCycle.id;
+            } else {
+              areaType = "general";
+            }
+          }
+
+          if (areaType !== "cycle") {
+            areaType = "general";
+            cycleId = null;
+          }
+        } else {
+          areaType = "general";
+          cycleId = null;
+        }
+
+        setSelectedAreaType(areaType);
+        setSelectedCycleId(cycleId);
+
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.set("area", areaType);
+        if (areaType === "cycle" && cycleId) {
+          nextParams.set("cycleId", cycleId);
+        } else {
+          nextParams.delete("cycleId");
+        }
+
+        if (nextParams.toString() !== searchParams.toString()) {
+          setSearchParams(nextParams, { replace: true });
+        }
+
+        const postsList = await getClubPosts(clubId, areaType, cycleId);
         setPosts(postsList);
       } else {
         setPosts([]);
@@ -134,12 +411,36 @@ function ClubDetails({ user }) {
   }
 
   useEffect(() => {
+    setEditingCycleId(null);
+    setShowCreateCycleForm(false);
+    setOpenDropdown(null);
+    setPostFilter("all");
     loadClubData();
   }, [clubId, user]);
 
+  async function handleSelectArea(areaType, cycleId = null) {
+    setSelectedAreaType(areaType);
+    setSelectedCycleId(cycleId);
+    setEditingCycleId(null);
+    setOpenDropdown(null);
+    setPostFilter("all");
+    setMessage("");
+
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set("area", areaType);
+    if (areaType === "cycle" && cycleId) {
+      nextParams.set("cycleId", cycleId);
+    } else {
+      nextParams.delete("cycleId");
+    }
+    setSearchParams(nextParams);
+
+    await loadPosts(areaType, cycleId);
+  }
+
   async function handleJoin() {
     if (!user) {
-      setMessage("Faça login para entrar neste clube.");
+      setMessage("Inicie sessão para entrar neste clube.");
       return;
     }
 
@@ -154,13 +455,23 @@ function ClubDetails({ user }) {
       } else {
         await requestToJoinClub(clubId, user);
         setHasPendingRequest(true);
-        setMessage("Sua solicitação foi enviada!");
+        setMessage("Seu pedido de entrada foi enviado!");
       }
     } catch (error) {
       console.error(error);
-      setMessage(error.message || "Não foi possível realizar a ação.");
+      setMessage(error.message || "Não foi possível concluir a ação.");
     } finally {
       setActionLoading(false);
+    }
+  }
+
+  async function handleToggleFeature(post) {
+    try {
+      await toggleFeaturePost(post.id, post.isFeatured);
+      await loadPosts(selectedAreaType, selectedCycleId);
+    } catch (error) {
+      console.error("Erro ao destacar publicação:", error);
+      setMessage("Não foi possível atualizar o destaque.");
     }
   }
 
@@ -223,269 +534,1408 @@ function ClubDetails({ user }) {
   }
 
   async function handleDeletePost(post) {
-  if (!window.confirm(
-    "Tem certeza de que deseja excluir esta publicação e seus comentários?"
-  )) {
-    return;
+    if (
+      !window.confirm(
+        "Tem certeza de que deseja excluir esta publicação e os respectivos comentários?"
+      )
+    ) {
+      return;
+    }
+
+    try {
+      await deleteClubPost(post.id, clubId);
+      await loadPosts(selectedAreaType, selectedCycleId);
+    } catch (error) {
+      console.error("Erro ao eliminar publicação:", error);
+      setMessage("Não foi possível eliminar a publicação.");
+    }
   }
 
-  try {
-    await deleteClubPost(post.id, clubId);
-    await loadClubData();
-  } catch (error) {
-    console.error("Erro ao excluir publicação:", error);
-    setMessage("Não foi possível excluir a publicação.");
+  async function handleTogglePin(post) {
+    try {
+      await togglePinPost(post.id, post.isPinned);
+      await loadPosts(selectedAreaType, selectedCycleId);
+    } catch (error) {
+      console.error("Erro ao fixar publicação:", error);
+      setMessage("Não foi possível atualizar a publicação.");
+    }
   }
-}
 
-async function handleTogglePin(post) {
-  try {
-    await togglePinPost(post.id, post.isPinned);
-    await loadClubData();
-  } catch (error) {
-    console.error("Erro ao fixar publicação:", error);
-    setMessage("Não foi possível atualizar a publicação.");
+  async function handleCreateCycle(event) {
+    event.preventDefault();
+
+    if (!cycleTitle.trim() || !cycleStartAt || !cycleEndAt) {
+      setMessage("Preencha o nome e as datas do ciclo.");
+      return;
+    }
+
+    if (cycleEndAt < cycleStartAt) {
+      setMessage("A data de encerramento não pode ser anterior à de início.");
+      return;
+    }
+
+    setActionLoading(true);
+    setMessage("");
+
+    try {
+      const newCycleId = await createClubCycle(clubId, {
+        title: cycleTitle.trim(),
+        description: cycleDescription.trim(),
+        coverImageUrl: cycleCoverImageUrl.trim(),
+        startAt: cycleStartAt,
+        endAt: cycleEndAt
+      });
+
+      setCycleTitle("");
+      setCycleDescription("");
+      setCycleCoverImageUrl("");
+      setCycleStartAt("");
+      setCycleEndAt("");
+      setShowCreateCycleForm(false);
+
+      await loadClubData({
+        areaType: "cycle",
+        cycleId: newCycleId
+      });
+
+      setMessage("Ciclo criado com sucesso!");
+    } catch (error) {
+      console.error("Erro ao criar ciclo:", error);
+      setMessage(error.message || "Não foi possível criar o ciclo.");
+    } finally {
+      setActionLoading(false);
+    }
   }
-}
-  
+
+  function handleStartEditCycle(cycle) {
+    if (!cycle) return;
+
+    setShowCreateCycleForm(false);
+    setEditingCycleId(cycle.id);
+    setEditCycleTitle(cycle.title || "");
+    setEditCycleDescription(cycle.description || "");
+    setEditCycleCoverImageUrl(cycle.coverImageUrl || "");
+    setEditCycleStartAt(formatDateInput(cycle.startAt));
+    setEditCycleEndAt(formatDateInput(cycle.endAt));
+    setMessage("");
+  }
+
+  async function handleUpdateCycle(event) {
+    event.preventDefault();
+
+    if (!editingCycleId) return;
+
+    if (!editCycleTitle.trim() || !editCycleStartAt || !editCycleEndAt) {
+      setMessage("Preencha o nome e as datas do ciclo.");
+      return;
+    }
+
+    if (editCycleEndAt < editCycleStartAt) {
+      setMessage("A data de encerramento não pode ser anterior à de início.");
+      return;
+    }
+
+    setActionLoading(true);
+    setMessage("");
+
+    try {
+      await updateClubCycle(clubId, editingCycleId, {
+        title: editCycleTitle.trim(),
+        description: editCycleDescription.trim(),
+        coverImageUrl: editCycleCoverImageUrl.trim(),
+        startAt: editCycleStartAt,
+        endAt: editCycleEndAt
+      });
+
+      const updatedId = editingCycleId;
+      setEditingCycleId(null);
+
+      await loadClubData({
+        areaType: "cycle",
+        cycleId: updatedId
+      });
+
+      setMessage("Ciclo atualizado com sucesso!");
+    } catch (error) {
+      console.error("Erro ao editar ciclo:", error);
+      setMessage(error.message || "Não foi possível atualizar o ciclo.");
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function handleDeleteCycle(cycle) {
+    if (!cycle) return;
+
+    const confirmed = window.confirm(
+      `Tem certeza de que deseja excluir o ciclo "${cycle.title}"? Esta ação só é permitida se não existirem publicações associadas a ele.`
+    );
+
+    if (!confirmed) return;
+
+    setActionLoading(true);
+    setMessage("");
+
+    try {
+      await deleteClubCycle(clubId, cycle.id);
+      setEditingCycleId(null);
+
+      await loadClubData({
+        areaType: "general",
+        cycleId: null
+      });
+
+      setMessage("Ciclo excluído com sucesso.");
+    } catch (error) {
+      console.error("Erro ao excluir ciclo:", error);
+      setMessage(error.message || "Não foi possível excluir o ciclo.");
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  const displayedPosts = useMemo(() => {
+    const q = localSearch.trim().toLowerCase();
+
+    const filtered = posts.filter((post) => {
+      const hasSpoiler = Boolean(post.hasSpoiler);
+
+      if (postFilter === "no-spoiler" && hasSpoiler) return false;
+      if (postFilter === "spoiler" && !hasSpoiler) return false;
+      if (postFilter === "pinned" && !post.isPinned) return false;
+      if (postFilter === "mine" && (!user || post.authorId !== user.uid)) {
+        return false;
+      }
+
+      if (!q) return true;
+
+      const haystack = [
+        post.title || "",
+        post.content || "",
+        post.authorName || "",
+        post.category || "",
+        ...(Array.isArray(post.tags) ? post.tags : [])
+      ]
+        .join(" ")
+        .toLowerCase();
+
+      return haystack.includes(q);
+    });
+
+    return sortAscending ? [...filtered].reverse() : filtered;
+  }, [posts, localSearch, postFilter, sortAscending, user]);
+
+  const relevantMembers = useMemo(() => {
+    if (!Array.isArray(members) || members.length === 0) return [];
+    const sorted = [...members].sort((a, b) => {
+      const aAdmin = a.role === "admin" || a.userId === club?.creatorId ? 1 : 0;
+      const bAdmin = b.role === "admin" || b.userId === club?.creatorId ? 1 : 0;
+      return bAdmin - aAdmin;
+    });
+    return sorted.slice(0, 5);
+  }, [members, club?.creatorId]);
 
   if (loading) {
-    return <main className="club-details"><p>Carregando clube...</p></main>;
+    return (
+      <main className="club-details">
+        <div className="editorial-shell">
+          <p className="editorial-state">Carregando clube...</p>
+        </div>
+      </main>
+    );
   }
 
   if (!club) {
-    return <main className="club-details"><p>Clube não encontrado.</p></main>;
+    return (
+      <main className="club-details">
+        <div className="editorial-shell">
+          <p className="editorial-state">Clube não encontrado.</p>
+        </div>
+      </main>
+    );
   }
 
   const canSeeMembers = club.visibility === "public" || isMember;
   const canSeePosts = club.visibility === "public" || isMember;
 
+  const activeCycle = cycles.find((cycle) => cycle.status === "active");
+  const pastCycles = cycles.filter((cycle) => cycle.status === "finished");
+  const upcomingCycles = cycles.filter(
+    (cycle) => cycle.status === "scheduled"
+  );
+
+const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId);
+  const selectedPastCycle = pastCycles.find(
+    (cycle) => selectedAreaType === "cycle" && cycle.id === selectedCycleId
+  );
+  const selectedUpcomingCycle = upcomingCycles.find(
+    (cycle) => selectedAreaType === "cycle" && cycle.id === selectedCycleId
+  );
+
+ const selectedCycleCoverSrc = getCycleCoverSrc(selectedCycle);
+  const hasSelectedCycleCover = Boolean(
+    selectedCycleCoverSrc && !brokenCoverIds[selectedCycle?.id]
+  );
+
+  const cycleTimeline =
+    club.format === "cycles"
+      ? getCycleTimelineInfo(activeCycle, upcomingCycles)
+      : null;
+
   return (
     <main className="club-details">
-      <Link to="/explorar" className="back-link">
-        ← Voltar para explorar
-      </Link>
+      <div className="editorial-shell">
+        <Link to="/explorar" className="back-link">
+          ← Voltar para explorar
+        </Link>
 
-      <section className="club-details-header">
-        <div className="club-details-tags">
-          <span>{club.category}</span>
-          <span>{club.visibility === "public" ? "Público" : "Privado"}</span>
-          <span>{club.format === "forum" ? "Fórum" : "Por ciclos"}</span>
-        </div>
+        {/* Cabeçalho editorial do clube */}
+        <section className="editorial-club-header">
+          <div className="editorial-header-top">
+            <div className="editorial-club-identity">
+              <div className="editorial-club-badges">
+                <span className="editorial-pill">{club.category}</span>
+                <span className="editorial-pill">
+                  {club.visibility === "public" ? "Público" : "Privado"}
+                </span>
+                <span className="editorial-pill">
+                  {club.format === "forum" ? "Fórum" : "Por ciclos"}
+                </span>
+                {isArchived && (
+                  <span className="editorial-pill archived">Arquivado</span>
+                )}
 
-        <ClubAvatar name={club.name} photoURL={club.photoURL} size={96} />
+                {isMember && (
+                  <span className="editorial-member-chip">
+                    <span className="editorial-member-dot" />
+                    Membro · {formatRole(myRole)}
+                  </span>
+                )}
+              </div>
 
-        {isAdmin && (
-          <div>
-            <label>
-              Alterar foto:{" "}
-              <input
-                type="file"
-                accept={ACCEPTED_IMAGE_TYPES}
-                onChange={handlePhotoChange}
-                disabled={actionLoading}
-              />
-            </label>
+             <ClubAvatar name={club.name} photoURL={club.photoURL} size={96} />
 
-            {club.photoURL && (
-              <button
-                onClick={handleRemovePhoto}
-                disabled={actionLoading}
-              >
-                Remover foto
-              </button>
-            )}
-          </div>
-        )}
+              {isAdmin && (
+                <div>
+                  <label>
+                    Alterar foto:{" "}
+                    <input
+                      type="file"
+                      accept={ACCEPTED_IMAGE_TYPES}
+                      onChange={handlePhotoChange}
+                      disabled={actionLoading}
+                    />
+                  </label>
 
-        {photoMessage && <p role="status">{photoMessage}</p>}
+                  {club.photoURL && (
+                    <button
+                      type="button"
+                      className="editorial-btn-ghost"
+                      onClick={handleRemovePhoto}
+                      disabled={actionLoading}
+                    >
+                      Remover foto
+                    </button>
+                  )}
+                </div>
+              )}
 
-        <h1>{club.name}</h1>
-        <p>{club.description}</p>
+              {photoMessage && <p role="status">{photoMessage}</p>}
+              <h1>{club.name}</h1>
+              <p className="editorial-club-description">{club.description}</p>
 
-        <div className="club-details-info">
-          <p>Criado por: {club.creatorName || "Criador"}</p>
-          <p>Criado em: {formatDate(club.createdAt)}</p>
-
-          {canSeeMembers && (
-            <p>
-              {members.length} {members.length === 1 ? "membro" : "membros"}
-            </p>
-          )}
-        </div>
-      </section>
-
-      {isMember && (
-        <section className="club-participation">
-          <h2>Sua participação</h2>
-          <p>Você já é membro deste clube ✓</p>
-          <p>Seu cargo: {formatRole(myRole)}</p>
-        </section>
-      )}
-
-      {!isCreator && (
-        <section className="club-actions">
-          {isMember ? (
-            <button onClick={handleLeave} disabled={actionLoading}>
-              {actionLoading ? "Aguarde..." : "Sair do clube"}
-            </button>
-          ) : club.visibility === "public" ? (
-            <button onClick={handleJoin} disabled={actionLoading}>
-              {actionLoading ? "Entrando..." : "Entrar no clube"}
-            </button>
-          ) : (
-            <button
-              onClick={handleJoin}
-              disabled={actionLoading || hasPendingRequest}
-            >
-              {actionLoading
-                ? "Enviando..."
-                : hasPendingRequest
-                ? "Solicitação enviada ✓"
-                : "Solicitar entrada"}
-            </button>
-          )}
-        </section>
-      )}
-
-      {isCreator && (
-        <section className="club-participation">
-          <p>Você é o criador e administrador deste clube.</p>
-
-          {club.visibility === "private" && (
-            <Link to={`/clube/${clubId}/solicitacoes`}>
-              Gerenciar solicitações de entrada
-            </Link>
-          )}
-        </section>
-      )}
-
-      {message && <p className="club-message">{message}</p>}
-
-      <section className="club-members-section">
-        <h2>Membros do clube</h2>
-
-        {canSeeMembers ? (
-          members.length === 0 ? (
-            <p>Nenhum membro encontrado.</p>
-          ) : (
-            <div className="club-members-list">
-              {members.map((member) => (
-                <article className="club-member-card" key={member.id}>
-                  <strong>{member.name || "Perfil não encontrado"}</strong>
-                  <span>{formatRole(member.role)}</span>
-                  <small>Entrou em: {formatDate(member.joinedAt)}</small>
-                </article>
-              ))}
+              <div className="editorial-club-meta">
+                {canSeeMembers && (
+                  <span>
+                    {members.length}{" "}
+                    {members.length === 1 ? "membro" : "membros"}
+                  </span>
+                )}
+                {canSeeMembers && <span>•</span>}
+                <span>Criado por {club.creatorName || "Criador"}</span>
+                <span>•</span>
+                <span>Criado em {formatDate(club.createdAt)}</span>
+              </div>
             </div>
-          )
-        ) : (
-          <p>
-            A lista de participantes deste clube privado é visível somente
-            para seus membros.
-          </p>
-        )}
-      </section>
 
-      <section className="club-posts-section">
-        <div className="club-posts-heading">
-          <h2>Publicações</h2>
+            <div className="editorial-header-actions">
+              {club.format === "cycles" &&
+                isAdmin &&
+                !isArchived &&
+                !showCreateCycleForm && (
+                  <button
+                    type="button"
+                    className="editorial-btn-secondary"
+                    onClick={() => {
+                      setEditingCycleId(null);
+                      setShowCreateCycleForm(true);
+                      setMessage("");
+                    }}
+                  >
+                    + Novo ciclo
+                  </button>
+                )}
 
-          {isMember && (
-            <Link
-              to={`/clube/${clubId}/nova-publicacao`}
-              className="new-post-button"
-            >
-              + Nova publicação
-            </Link>
-          )}
-        </div>
+              {isMember && !isArchived && (
+                <Link
+                  to={
+                    selectedAreaType === "cycle"
+                      ? `/clube/${clubId}/nova-publicacao?area=cycle&cycleId=${selectedCycleId}`
+                      : `/clube/${clubId}/nova-publicacao?area=general`
+                  }
+                  className="editorial-btn-primary"
+                >
+                  + Nova publicação
+                </Link>
+              )}
 
-        {!isMember && club.visibility === "public" && (
+              {!isCreator && (
+                <>
+                  {isMember ? (
+                    <button
+                      type="button"
+                      className="editorial-btn-ghost"
+                      onClick={handleLeave}
+                      disabled={actionLoading}
+                    >
+                      {actionLoading ? "Aguarde..." : "Sair do clube"}
+                    </button>
+                  ) : isArchived ? null : club.visibility === "public" ? (
+                    <button
+                      type="button"
+                      className="editorial-btn-primary"
+                      onClick={handleJoin}
+                      disabled={actionLoading}
+                    >
+                      {actionLoading ? "Entrando..." : "Entrar no clube"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="editorial-btn-primary"
+                      onClick={handleJoin}
+                      disabled={actionLoading || hasPendingRequest}
+                    >
+                      {actionLoading
+                        ? "Enviando..."
+                        : hasPendingRequest
+                        ? "Pedido enviado ✓"
+                        : "Solicitar entrada"}
+                    </button>
+                  )}
+                </>
+              )}
+
+              {isCreator && club.visibility === "private" && (
+                <Link
+                  to={`/clube/${clubId}/solicitacoes`}
+                  className="editorial-btn-secondary"
+                >
+                  Solicitações de entrada
+                </Link>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {!isMember && club.visibility === "public" && !isArchived && (
           <p className="post-login-message">
             Entre no clube para criar publicações e comentar.
           </p>
         )}
 
-        {!canSeePosts ? (
-          <p>
-            As publicações deste clube privado são visíveis somente para membros.
-          </p>
-        ) : posts.length === 0 ? (
-          <p className="posts-empty">
-            Ainda não há publicações neste clube.
-          </p>
-        ) : (
-                <div className="club-posts-list">
-            {posts.map((post) => {
-              const isPostAuthor = user?.uid === post.authorId;
-              const canDelete = Boolean(user && (isPostAuthor || isAdmin));
-              const canReport = Boolean(
-                user && isMember && (isAdmin || !isPostAuthor)
-              );
+        {message && <p className="club-message">{message}</p>}
 
-              return (
-                <article className="club-post-card" key={post.id}>
-                  <div className="post-card-top">
-                    <div className="post-header">
-                      <div>
-                        <strong>{post.authorName || "Usuário"}</strong>
-                        <small>{formatDateTime(post.createdAt)}</small>
-                      </div>
+        {/* Barra de navegação: Geral + Ciclo Em andamento + Dropdowns Anteriores / Próximos */}
+        {club.format === "cycles" && (
+          <nav
+            aria-label="Navegação de áreas e ciclos do clube"
+            className="editorial-cycle-nav"
+            ref={dropdownsContainerRef}
+          >
+            <div className="editorial-nav-primary">
+              <button
+                type="button"
+                className={
+                  selectedAreaType === "general"
+                    ? "editorial-nav-tab is-active"
+                    : "editorial-nav-tab"
+                }
+                onClick={() => handleSelectArea("general")}
+              >
+                <span>Geral</span>
+              </button>
 
-                      {post.isPinned && (
-                        <span className="post-pinned-label">Fixada</span>
-                      )}
-                    </div>
+              
+              {activeCycle && (
+                <button
+                  type="button"
+                  className={
+                    selectedAreaType === "cycle" &&
+                    selectedCycleId === activeCycle.id
+                      ? "editorial-nav-tab is-active"
+                      : "editorial-nav-tab is-returnable"
+                  }
+                  onClick={() => handleSelectArea("cycle", activeCycle.id)}
+                  title="Ver publicações do ciclo atual"
+                >
+                  <span className="editorial-active-dot" />
+                  <span className="editorial-nav-tab-label">
+                    {activeCycle.title}
+                  </span>
+                  <span className="editorial-nav-tab-dates">
+                    · {formatDate(activeCycle.startAt)} a{" "}
+                    {formatDate(activeCycle.endAt)}
+                  </span>
+                </button>
+              )}
+            </div>
 
-                    {isMember && user && (
-                      <PostOptionsMenu
-                        post={post}
-                        user={user}
-                        canDelete={canDelete}
-                        canReport={canReport}
-                        canShare={true}
-                        canPin={isAdmin}
-                        onDelete={() => handleDeletePost(post)}
-                        onTogglePin={() => handleTogglePin(post)}
-                      />
-                    )}
-                  </div>
-
-                  <Link
-                    to={`/clube/${clubId}/post/${post.id}`}
-                    className="club-post-card-link"
+            <div className="editorial-nav-dropdowns">
+              {/* Dropdown Ciclos anteriores */}
+              <div className="editorial-dropdown">
+                <button
+                  type="button"
+                  className={
+                    selectedPastCycle
+                      ? "editorial-dropdown-trigger is-selected-past"
+                      : "editorial-dropdown-trigger"
+                  }
+                  onClick={() =>
+                    setOpenDropdown((prev) =>
+                      prev === "past" ? null : "past"
+                    )
+                  }
+                >
+                  <span>
+                    {selectedPastCycle
+                      ? `Anterior: ${selectedPastCycle.title}`
+                      : `Ciclos anteriores (${pastCycles.length})`}
+                  </span>
+                  <span
+                    className={
+                      openDropdown === "past"
+                        ? "editorial-chevron is-open"
+                        : "editorial-chevron"
+                    }
                   >
-                    <div className="post-card-info">
-                      <span>{post.category || "Publicação"}</span>
+                    ▾
+                  </span>
+                </button>
+
+                {openDropdown === "past" && (
+                  <div className="editorial-dropdown-menu">
+                    <div className="editorial-dropdown-head">
+                      <span>Ciclos encerrados</span>
+                      <span>Abertos p/ discussão</span>
                     </div>
 
-                    <h3>{post.title || "Sem título"}</h3>
-
-                    <p className="post-content">
-                      {post.content?.length > 220
-                        ? `${post.content.slice(0, 220)}...`
-                        : post.content}
-                    </p>
-
-                    {post.tags?.length > 0 && (
-                      <div className="post-card-tags">
-                        {post.tags.map((tag) => (
-                          <span key={tag}>#{tag}</span>
+                    {pastCycles.length === 0 ? (
+                      <p className="editorial-dropdown-empty">
+                        Ainda não há ciclos encerrados.
+                      </p>
+                   ) : (
+                      <div className="editorial-dropdown-list">
+                        {pastCycles.map((cycle) => (
+                          <button
+                            type="button"
+                            key={cycle.id}
+                            className={
+                              selectedCycleId === cycle.id
+                                ? "editorial-dropdown-item is-current"
+                                : "editorial-dropdown-item"
+                            }
+                            onClick={() => handleSelectArea("cycle", cycle.id)}
+                          >
+                            <div className="editorial-dropdown-item-main">
+                              {getCycleCoverSrc(cycle) && !brokenCoverIds[cycle.id] && (
+                                <img
+                                  src={getCycleCoverSrc(cycle)}
+                                  alt=""
+                                  className="editorial-dropdown-thumb"
+                                  referrerPolicy="no-referrer"
+                                  onError={() => markCoverAsBroken(cycle.id)}
+                                />
+                              )}
+                              <div>
+                                <strong>{cycle.title}</strong>
+                                <small>
+                                  {formatDate(cycle.startAt)} a {formatDate(cycle.endAt)}
+                                </small>
+                              </div>
+                            </div>
+                            <span className="editorial-item-pill">Encerrado</span>
+                          </button>
                         ))}
                       </div>
                     )}
+                  </div>
+                )}
+              </div>
 
-                    <small className="post-open-label">
-                      Abrir publicação →
+              {/* Dropdown Próximos ciclos */}
+              <div className="editorial-dropdown">
+                <button
+                  type="button"
+                  className={
+                    selectedUpcomingCycle
+                      ? "editorial-dropdown-trigger is-selected-upcoming"
+                      : "editorial-dropdown-trigger"
+                  }
+                  onClick={() =>
+                    setOpenDropdown((prev) =>
+                      prev === "upcoming" ? null : "upcoming"
+                    )
+                  }
+                >
+                  <span>
+                    {selectedUpcomingCycle
+                      ? `Próximo: ${selectedUpcomingCycle.title}`
+                      : `Próximos ciclos (${upcomingCycles.length})`}
+                  </span>
+                  <span
+                    className={
+                      openDropdown === "upcoming"
+                        ? "editorial-chevron is-open"
+                        : "editorial-chevron"
+                    }
+                  >
+                    ▾
+                  </span>
+                </button>
+
+                {openDropdown === "upcoming" && (
+                  <div className="editorial-dropdown-menu">
+                    <div className="editorial-dropdown-head">
+                      <span>Ciclos agendados</span>
+                    </div>
+
+                    {upcomingCycles.length === 0 ? (
+                      <p className="editorial-dropdown-empty">
+                        Nenhum próximo ciclo agendado.
+                      </p>
+                    ) : (
+                      <div className="editorial-dropdown-list">
+                        {upcomingCycles.map((cycle) => (
+                          <button
+                            type="button"
+                            key={cycle.id}
+                            className={
+                              selectedCycleId === cycle.id
+                                ? "editorial-dropdown-item is-current"
+                                : "editorial-dropdown-item"
+                            }
+                            onClick={() => handleSelectArea("cycle", cycle.id)}
+                          >
+                            <div className="editorial-dropdown-item-main">
+                              {cycle.coverImageUrl &&
+                                !brokenCoverIds[cycle.id] && (
+                                  <img
+                                    src={cycle.coverImageUrl}
+                                    alt=""
+                                    className="editorial-dropdown-thumb"
+                                    onError={() => markCoverAsBroken(cycle.id)}
+                                  />
+                                )}
+                              <div>
+                                <strong>{cycle.title}</strong>
+                                <small>
+                                  {formatDate(cycle.startAt)} a{" "}
+                                  {formatDate(cycle.endAt)}
+                                </small>
+                              </div>
+                            </div>
+                            <span className="editorial-item-pill upcoming">
+                              Agendado
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </nav>
+        )}
+
+        {/* Formulário de criação de ciclo */}
+        {club.format === "cycles" &&
+          isAdmin &&
+          !isArchived &&
+          showCreateCycleForm && (
+            <section className="cycle-management">
+              <form className="cycle-create-form" onSubmit={handleCreateCycle}>
+                <h3>Criar novo ciclo</h3>
+
+                <label htmlFor="cycle-title">Nome do ciclo</label>
+                <input
+                  id="cycle-title"
+                  type="text"
+                  value={cycleTitle}
+                  onChange={(event) => setCycleTitle(event.target.value)}
+                  placeholder="Ex.: Dezembro 2026 - Harry Potter"
+                  required
+                />
+
+                <label htmlFor="cycle-description">Descrição</label>
+                <textarea
+                  id="cycle-description"
+                  value={cycleDescription}
+                  onChange={(event) => setCycleDescription(event.target.value)}
+                  placeholder="Sobre o que será este ciclo?"
+                  rows="3"
+                />
+
+                <label htmlFor="cycle-cover-url">
+                  Link da imagem de capa (opcional)
+                </label>
+                <input
+                  id="cycle-cover-url"
+                  type="url"
+                  value={cycleCoverImageUrl}
+                  onChange={(event) =>
+                    setCycleCoverImageUrl(event.target.value)
+                  }
+                  placeholder="https://exemplo.com/capa.jpg"
+                />
+
+                {isValidHttpUrl(cycleCoverImageUrl) && (
+                  <div className="cycle-cover-preview">
+                    <img
+                      src={cycleCoverImageUrl.trim()}
+                      alt="Prévia da capa do ciclo"
+                      onError={(event) => {
+                        event.currentTarget.style.display = "none";
+                      }}
+                    />
+                  </div>
+                )}
+
+                <div className="cycle-dates-grid">
+                  <div>
+                    <label htmlFor="cycle-start">Data de início</label>
+                    <input
+                      id="cycle-start"
+                      type="date"
+                      value={cycleStartAt}
+                      onChange={(event) => setCycleStartAt(event.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="cycle-end">Data de encerramento</label>
+                    <input
+                      id="cycle-end"
+                      type="date"
+                      value={cycleEndAt}
+                      onChange={(event) => setCycleEndAt(event.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="cycle-form-actions">
+                  <button type="submit" disabled={actionLoading}>
+                    {actionLoading ? "Criando..." : "Criar ciclo"}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="cycle-cancel-button"
+                    onClick={() => setShowCreateCycleForm(false)}
+                    disabled={actionLoading}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+
+        {/* Banner do ciclo selecionado */}
+        {club.format === "cycles" &&
+          selectedAreaType === "cycle" &&
+          selectedCycle && (
+            <section className="cycle-info-banner">
+              {editingCycleId === selectedCycle.id ? (
+                <form className="cycle-create-form" onSubmit={handleUpdateCycle}>
+                  <h3>Editar ciclo</h3>
+
+                  <label htmlFor="edit-cycle-title">Nome do ciclo</label>
+                  <input
+                    id="edit-cycle-title"
+                    type="text"
+                    value={editCycleTitle}
+                    onChange={(event) => setEditCycleTitle(event.target.value)}
+                    required
+                  />
+
+                  <label htmlFor="edit-cycle-description">Descrição</label>
+                  <textarea
+                    id="edit-cycle-description"
+                    value={editCycleDescription}
+                    onChange={(event) =>
+                      setEditCycleDescription(event.target.value)
+                    }
+                    rows="3"
+                  />
+
+                  <label htmlFor="edit-cycle-cover-url">
+                    Link da imagem de capa (opcional)
+                  </label>
+                  <input
+                    id="edit-cycle-cover-url"
+                    type="url"
+                    value={editCycleCoverImageUrl}
+                    onChange={(event) =>
+                      setEditCycleCoverImageUrl(event.target.value)
+                    }
+                    placeholder="https://exemplo.com/capa.jpg"
+                  />
+
+                  {isValidHttpUrl(editCycleCoverImageUrl) && (
+                    <div className="cycle-cover-preview">
+                      <img
+                        src={editCycleCoverImageUrl.trim()}
+                        alt="Prévia da capa do ciclo"
+                        onError={(event) => {
+                          event.currentTarget.style.display = "none";
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  <div className="cycle-dates-grid">
+                    <div>
+                      <label htmlFor="edit-cycle-start">Data de início</label>
+                      <input
+                        id="edit-cycle-start"
+                        type="date"
+                        value={editCycleStartAt}
+                        onChange={(event) =>
+                          setEditCycleStartAt(event.target.value)
+                        }
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="edit-cycle-end">
+                        Data de encerramento
+                      </label>
+                      <input
+                        id="edit-cycle-end"
+                        type="date"
+                        value={editCycleEndAt}
+                        onChange={(event) =>
+                          setEditCycleEndAt(event.target.value)
+                        }
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="cycle-form-actions">
+                    <button type="submit" disabled={actionLoading}>
+                      {actionLoading ? "Salvando..." : "Salvar alterações"}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="cycle-cancel-button"
+                      onClick={() => setEditingCycleId(null)}
+                      disabled={actionLoading}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="cycle-info-layout">
+                  {hasSelectedCycleCover ? (
+                    <img
+                      src={selectedCycleCoverSrc}
+                      alt={`Capa de ${selectedCycle.title}`}
+                      className="cycle-info-cover"
+                      referrerPolicy="no-referrer"
+                      onError={() => markCoverAsBroken(selectedCycle.id)}
+                    />
+                  ) : selectedCycleCoverSrc ? (
+                    <div
+                      className="cycle-info-cover cycle-info-cover-fallback"
+                      title="Não foi possível carregar a imagem deste link"
+                    >
+                      <span>Capa indisponível</span>
+                    </div>
+                  ) : null}
+
+                  <div className="cycle-info-body">
+                    <div className="cycle-info-header">
+                      <div className="cycle-info-meta">
+                        <span
+                          className={`cycle-badge status-${selectedCycle.status}`}
+                        >
+                          <span className="cycle-status-dot" />
+                          {formatCycleStatus(selectedCycle.status)}
+                        </span>
+                        <span className="cycle-period">
+                          {formatDate(selectedCycle.startAt)} a{" "}
+                          {formatDate(selectedCycle.endAt)}
+                        </span>
+                      </div>
+
+                      {isAdmin && !isArchived && (
+                        <div className="cycle-admin-actions">
+                          <button
+                            type="button"
+                            className="cycle-edit-button"
+                            onClick={() => handleStartEditCycle(selectedCycle)}
+                            disabled={actionLoading}
+                          >
+                            Editar ciclo
+                          </button>
+
+                          <button
+                            type="button"
+                            className="cycle-delete-button"
+                            onClick={() => handleDeleteCycle(selectedCycle)}
+                            disabled={actionLoading}
+                          >
+                            Excluir ciclo
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <h3>{selectedCycle.title}</h3>
+
+                    {selectedCycle.description && (
+                      <p className="cycle-info-description">
+                        {selectedCycle.description}
+                      </p>
+                    )}
+
+                    <div className="cycle-info-footer">
+                      <span className="cycle-finished-note">
+                        Ciclos encerrados continuam abertos para novas publicações e discussões.
+                      </span>
+                      <span className="cycle-post-count">
+                        {posts.length}{" "}
+                        {posts.length === 1
+                          ? "publicação neste ciclo"
+                          : "publicações neste ciclo"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+        {/* Faixa compacta para telas pequenas (<= 900px): progresso do ciclo + Sobre/Membros */}
+        <div className="mobile-club-context-bar">
+          {cycleTimeline && cycleTimeline.mode === "active" && (
+            <div className="mobile-cycle-pill">
+              <span className="editorial-active-dot" />
+              <span>
+                {cycleTimeline.elapsedDays !== null
+                  ? `Dia ${cycleTimeline.elapsedDays}/${cycleTimeline.totalDays}`
+                  : "Ciclo ativo"}
+                {cycleTimeline.remainingDays !== null
+                  ? ` · ${cycleTimeline.remainingDays}d restantes`
+                  : ""}
+              </span>
+            </div>
+          )}
+
+          {cycleTimeline && cycleTimeline.mode === "upcoming" && (
+            <div className="mobile-cycle-pill is-upcoming">
+              <span>
+                Próximo ciclo em {cycleTimeline.daysUntilStart}{" "}
+                {cycleTimeline.daysUntilStart === 1 ? "dia" : "dias"}
+              </span>
+            </div>
+          )}
+
+          <div className="mobile-context-actions">
+            <button
+              type="button"
+              className="mobile-context-btn"
+              onClick={() => setAboutModalOpen(true)}
+            >
+              Sobre o clube
+            </button>
+
+            {canSeeMembers && (
+              <button
+                type="button"
+                className="mobile-context-btn"
+                onClick={() => setMembersModalOpen(true)}
+              >
+                Membros ({members.length})
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Layout de duas colunas no desktop: Feed + Busca/Filtros | Lateral Direita */}
+        <div className="editorial-workspace-grid">
+          <section className="club-posts-section">
+            <div className="club-posts-heading">
+              <div className="feed-title-group">
+                <h2>
+                  {club.format === "cycles"
+                    ? selectedAreaType === "general"
+                      ? "Assuntos gerais"
+                      : "Publicações do ciclo"
+                    : "Publicações"}
+                </h2>
+                {canSeePosts && (
+                  <span className="feed-count-pill">
+                    {displayedPosts.length}
+                  </span>
+                )}
+              </div>
+
+              {canSeePosts && posts.length > 1 && (
+                <button
+                  type="button"
+                  className="feed-sort-button"
+                  onClick={() => setSortAscending((prev) => !prev)}
+                >
+                  Ordenar:{" "}
+                  <strong>
+                    {sortAscending ? "Mais antigas" : "Mais recentes"}
+                  </strong>
+                </button>
+              )}
+            </div>
+
+            {canSeePosts && (
+              <div className="feed-toolbar">
+                <div className="feed-search-box">
+                  <input
+                    type="text"
+                    value={localSearch}
+                    onChange={(e) => handleSearchInputChange(e.target.value)}
+                    placeholder={`Buscar publicações em ${club.name} (título, autor, #tag)...`}
+                  />
+                  {localSearch && (
+                    <button
+                      type="button"
+                      className="feed-search-clear"
+                      onClick={() => handleSearchInputChange("")}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+
+                <div className="feed-filter-pills">
+                  {[
+                    { key: "all", label: "Todas" },
+                    { key: "no-spoiler", label: "Sem spoiler" },
+                    { key: "spoiler", label: "Com spoiler" },
+                    { key: "pinned", label: "Fixadas" },
+                    ...(user ? [{ key: "mine", label: "Minhas" }] : [])
+                  ].map((pill) => (
+                    <button
+                      key={pill.key}
+                      type="button"
+                      className={`feed-filter-pill ${
+                        postFilter === pill.key ? "is-active" : ""
+                      }`}
+                      onClick={() => setPostFilter(pill.key)}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!canSeePosts ? (
+              <p className="posts-empty">
+                As publicações deste clube privado são visíveis apenas para
+                membros.
+              </p>
+            ) : displayedPosts.length === 0 ? (
+              <p className="posts-empty">
+                {localSearch || postFilter !== "all"
+                  ? "Nenhuma publicação corresponde aos filtros atuais."
+                  : "Ainda não há publicações nesta área."}
+              </p>
+            ) : (
+              <div className="club-posts-list">
+                {displayedPosts.map((post) => {
+                  const isPostAuthor = user?.uid === post.authorId;
+
+                  const canDelete = Boolean(
+                    user && (isPostAuthor || isAdmin)
+                  );
+
+                  const canReport = Boolean(
+                    user && isMember && (isAdmin || !isPostAuthor)
+                  );
+
+                  const hasPostSpoiler = Boolean(post.hasSpoiler);
+
+                  return (
+                    <article className="club-post-card" key={post.id}>
+                      <div className="post-card-top">
+                        <div className="post-header">
+                          <div className="post-avatar">
+                            {getInitials(post.authorName)}
+                          </div>
+                          <div>
+                            <div className="post-author-row">
+                              <strong>{post.authorName || "Usuário"}</strong>
+                            </div>
+                            <small>{formatDateTime(post.createdAt)}</small>
+                          </div>
+                        </div>
+
+                        <div className="post-header-right">
+                          <div className="post-status-labels">
+                            {post.isPinned && (
+                              <span className="post-pinned-label">
+                                Fixada
+                              </span>
+                            )}
+
+                            {post.isFeatured && (
+                              <span className="post-featured-label">
+                                Destacada
+                              </span>
+                            )}
+
+                            {hasPostSpoiler && (
+                              <span className="post-spoiler-badge">
+                                Spoiler: {post.spoilerDescription || "Marcado"}
+                              </span>
+                            )}
+                          </div>
+
+                          {isMember && user && (
+                            <PostOptionsMenu
+                              post={post}
+                              user={user}
+                              canDelete={canDelete}
+                              canReport={canReport}
+                              canShare={true}
+                              canPin={isAdmin}
+                              onDelete={() => handleDeletePost(post)}
+                              onTogglePin={() => handleTogglePin(post)}
+                              onToggleFeature={() =>
+                                handleToggleFeature(post)
+                              }
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      <Link
+                        to={`/clube/${clubId}/post/${post.id}`}
+                        className="club-post-card-link"
+                      >
+                        <div className="post-card-info">
+                          <span>{post.category || "Publicação"}</span>
+                        </div>
+
+                        <h3>{post.title || "Sem título"}</h3>
+
+                  <div className="post-content">
+                    <div className={hasPostSpoiler ? "ec-spoiler-blur-wrap" : undefined}>
+                      <FormattedContent
+                        content={post.content || ""}
+                        preview={true}
+                        blurred={hasPostSpoiler}
+                      />
+                    </div>
+                  </div>
+
+                        {post.tags?.length > 0 && (
+                          <div className="post-card-tags">
+                            {post.tags.map((tag) => (
+                              <span key={tag}>#{tag}</span>
+                            ))}
+                          </div>
+                        )}
+
+                        <small className="post-open-label">
+                          {hasPostSpoiler
+                            ? "Publicação com spoiler — abrir para ver aviso →"
+                            : "Abrir publicação →"}
+                        </small>
+                      </Link>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Coluna lateral direita no desktop */}
+          <aside className="editorial-sidebar">
+            {cycleTimeline && (
+              <div className="editorial-side-card">
+                <h3>Andamento do ciclo</h3>
+
+                {cycleTimeline.mode === "active" && (
+                  <div className="cycle-progress-box">
+                    <div className="cycle-progress-top">
+                      <strong>
+                        {cycleTimeline.elapsedDays !== null
+                          ? `Dia ${cycleTimeline.elapsedDays} de ${cycleTimeline.totalDays}`
+                          : "Ciclo em andamento"}
+                      </strong>
+                      <span>{cycleTimeline.progressPercent}%</span>
+                    </div>
+
+                    <div className="cycle-progress-track">
+                      <div
+                        className="cycle-progress-fill"
+                        style={{ width: `${cycleTimeline.progressPercent}%` }}
+                      />
+                    </div>
+
+                    <p className="cycle-progress-title">
+                      {cycleTimeline.cycle.title}
+                    </p>
+
+                    {cycleTimeline.remainingDays !== null && (
+                      <p className="cycle-countdown-badge">
+                        {cycleTimeline.remainingDays === 0
+                          ? "Encerra hoje!"
+                          : `Faltam ${cycleTimeline.remainingDays} ${
+                              cycleTimeline.remainingDays === 1 ? "dia" : "dias"
+                            } para encerrar · ${formatDate(
+                              cycleTimeline.cycle.endAt
+                            )}`}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {cycleTimeline.mode === "upcoming" && (
+                  <div className="cycle-upcoming-box">
+                    <span className="cycle-upcoming-kicker">
+                      Contagem regressiva
+                    </span>
+                    <p className="cycle-progress-title">
+                      {cycleTimeline.daysUntilStart === 0
+                        ? `Começa hoje — ${cycleTimeline.cycle.title}`
+                        : `Próximo ciclo começa em ${
+                            cycleTimeline.daysUntilStart
+                          } ${
+                            cycleTimeline.daysUntilStart === 1 ? "dia" : "dias"
+                          } — ${cycleTimeline.cycle.title}`}
+                    </p>
+                    <small className="cycle-upcoming-date">
+                      Início em {formatDate(cycleTimeline.cycle.startAt)}
                     </small>
-                  </Link>
-                </article>
-              );
-            })}
+                  </div>
+                )}
+
+                {cycleTimeline.mode === "empty" && (
+                  <div className="cycle-empty-box">
+                    <p className="editorial-side-empty">
+                      Nenhum ciclo ativo ou agendado no momento.
+                    </p>
+                    {isAdmin && !isArchived && (
+                      <button
+                        type="button"
+                        className="editorial-btn-secondary cycle-side-cta"
+                        onClick={() => setShowCreateCycleForm(true)}
+                      >
+                        + Agendar próximo ciclo
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="editorial-side-card">
+              <h3>Sobre o clube</h3>
+              <p className="editorial-side-description">
+                {club.description}
+              </p>
+
+              <dl className="editorial-side-facts">
+                <div>
+                  <dt>Formato</dt>
+                  <dd>{club.format === "forum" ? "Fórum" : "Por ciclos"}</dd>
+                </div>
+                <div>
+                  <dt>Visibilidade</dt>
+                  <dd>
+                    {club.visibility === "public" ? "Público" : "Privado"}
+                  </dd>
+                </div>
+                {club.format === "cycles" && activeCycle && (
+                  <div>
+                    <dt>Ciclo atual</dt>
+                    <dd>{activeCycle.title}</dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+
+            <div className="editorial-side-card">
+              <div className="editorial-side-head">
+                <h3>
+                  Membros relevantes
+                  {canSeeMembers ? ` · ${members.length}` : ""}
+                </h3>
+                {canSeeMembers && members.length > relevantMembers.length && (
+                  <button
+                    type="button"
+                    className="editorial-see-all-btn"
+                    onClick={() => setMembersModalOpen(true)}
+                  >
+                    Ver todos
+                  </button>
+                )}
+              </div>
+
+              {canSeeMembers ? (
+                relevantMembers.length === 0 ? (
+                  <p className="editorial-side-empty">
+                    Nenhum membro encontrado.
+                  </p>
+                ) : (
+                  <ul className="editorial-member-list">
+                    {relevantMembers.map((member) => (
+                      <li key={member.id} className="editorial-member-item">
+                        <div className="editorial-member-left">
+                          <span className="editorial-member-avatar">
+                            {getInitials(member.name)}
+                          </span>
+                          <div className="editorial-member-text">
+                            <strong>
+                              {member.name || "Perfil não encontrado"}
+                            </strong>
+                            <small>
+                              Desde {formatDate(member.joinedAt)}
+                            </small>
+                          </div>
+                        </div>
+
+                        <span
+                          className={
+                            member.role === "admin"
+                              ? "editorial-role-badge is-admin"
+                              : "editorial-role-badge"
+                          }
+                        >
+                          {formatRole(member.role)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              ) : (
+                <p className="editorial-side-empty">
+                  A lista de participantes deste clube privado é visível apenas
+                  para membros.
+                </p>
+              )}
+            </div>
+          </aside>
+        </div>
+
+        {/* Modal com todos os membros */}
+        {membersModalOpen && (
+          <div
+            className="ec-modal-backdrop"
+            onClick={() => setMembersModalOpen(false)}
+          >
+            <div
+              className="ec-modal-card"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="ec-modal-header">
+                <h3>Membros ({members.length})</h3>
+                <button
+                  type="button"
+                  className="ec-modal-close"
+                  onClick={() => setMembersModalOpen(false)}
+                >
+                  ×
+                </button>
+              </div>
+              <ul className="editorial-member-list ec-modal-list">
+                {members.map((member) => (
+                  <li key={member.id} className="editorial-member-item">
+                    <div className="editorial-member-left">
+                      <span className="editorial-member-avatar">
+                        {getInitials(member.name)}
+                      </span>
+                      <div className="editorial-member-text">
+                        <strong>{member.name || "Perfil não encontrado"}</strong>
+                        <small>Desde {formatDate(member.joinedAt)}</small>
+                      </div>
+                    </div>
+                    <span
+                      className={
+                        member.role === "admin"
+                          ? "editorial-role-badge is-admin"
+                          : "editorial-role-badge"
+                      }
+                    >
+                      {formatRole(member.role)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         )}
-      </section>
+
+        {/* Modal "Sobre o clube" (especialmente útil no mobile) */}
+        {aboutModalOpen && (
+          <div
+            className="ec-modal-backdrop"
+            onClick={() => setAboutModalOpen(false)}
+          >
+            <div
+              className="ec-modal-card"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="ec-modal-header">
+                <h3>Sobre o clube</h3>
+                <button
+                  type="button"
+                  className="ec-modal-close"
+                  onClick={() => setAboutModalOpen(false)}
+                >
+                  ×
+                </button>
+              </div>
+              <p className="editorial-side-description">{club.description}</p>
+              <dl className="editorial-side-facts">
+                <div>
+                  <dt>Formato</dt>
+                  <dd>{club.format === "forum" ? "Fórum" : "Por ciclos"}</dd>
+                </div>
+                <div>
+                  <dt>Visibilidade</dt>
+                  <dd>{club.visibility === "public" ? "Público" : "Privado"}</dd>
+                </div>
+                {club.format === "cycles" && activeCycle && (
+                  <div>
+                    <dt>Ciclo atual</dt>
+                    <dd>{activeCycle.title}</dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+          </div>
+        )}
+</div>
 
       {cropSrc && (
         <ImageCropper

@@ -1,40 +1,67 @@
-
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearchParams
+} from "react-router-dom";
 
 import {
   getClubById,
-  getClubMembership
+  getClubMembership,
+  getClubCycles
 } from "../services/clubService";
 
 import { createClubPost } from "../services/postService";
-import { savePostImage } from "../services/postImageService";
 import PostImagePicker from "../components/common/PostImagePicker";
 import { getPostOptions } from "../data/postCategories";
+import RichTextEditor from "../components/RichTextEditor";
 
 import "./CreatePost.css";
 
 function CreatePost({ user }) {
   const { clubId } = useParams();
   const navigate = useNavigate();
-  const contentRef = useRef(null);
+  const [searchParams] = useSearchParams();
+
+  const requestedArea = searchParams.get("area");
+  const requestedCycleId = searchParams.get("cycleId");
+
+  const areaType =
+    requestedArea === "cycle" ? "cycle" : "general";
+
+  const cycleId =
+    areaType === "cycle" ? requestedCycleId : null;
 
   const [club, setClub] = useState(null);
+  const [cycle, setCycle] = useState(null);
+
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [category, setCategory] = useState("");
   const [tags, setTags] = useState([]);
   const [newTag, setNewTag] = useState("");
+
+  const [hasSpoiler, setHasSpoiler] = useState(false);
+  const [spoilerDescription, setSpoilerDescription] = useState("");
+
   const [postImage, setPostImage] = useState(null);
+
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [message, setMessage] = useState("");
 
   const options = getPostOptions(club?.category);
 
+  const backUrl =
+    areaType === "cycle" && cycleId
+      ? `/clube/${clubId}?area=cycle&cycleId=${cycleId}`
+      : `/clube/${clubId}?area=general`;
+
   useEffect(() => {
     async function loadClub() {
       setLoading(true);
+      setMessage("");
 
       try {
         if (!user) {
@@ -53,12 +80,38 @@ function CreatePost({ user }) {
         const isCreator = clubData.creatorId === user.uid;
 
         if (!membership && !isCreator) {
-          setMessage("Somente membros deste clube podem criar publicações.");
+          setMessage(
+            "Somente membros deste clube podem criar publicações."
+          );
           return;
         }
 
+        if (areaType === "cycle") {
+          if (clubData.format !== "cycles" || !cycleId) {
+            setMessage("O ciclo selecionado não é válido.");
+            return;
+          }
+
+          const clubCycles = await getClubCycles(clubId);
+
+          const selectedCycle = clubCycles.find(
+            (item) => item.id === cycleId
+          );
+
+          if (!selectedCycle) {
+            setMessage("Este ciclo não foi encontrado.");
+            return;
+          }
+
+          setCycle(selectedCycle);
+        } else {
+          setCycle(null);
+        }
+
         setClub(clubData);
-        setCategory(getPostOptions(clubData.category).categories[0]);
+
+        const postOptions = getPostOptions(clubData.category);
+        setCategory(postOptions.categories[0]);
       } catch (error) {
         console.error("Erro ao carregar formulário:", error);
         setMessage("Não foi possível carregar o formulário.");
@@ -68,76 +121,18 @@ function CreatePost({ user }) {
     }
 
     loadClub();
-  }, [clubId, user]);
-
-  function applyInlineFormat(before, after = before, placeholder = "texto") {
-    const textarea = contentRef.current;
-    if (!textarea) return;
-
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-
-    const selectedText = content.substring(start, end) || placeholder;
-
-    const newContent =
-      content.substring(0, start) +
-      before +
-      selectedText +
-      after +
-      content.substring(end);
-
-    setContent(newContent);
-
-    requestAnimationFrame(() => {
-      textarea.focus();
-
-      const selectionStart = start + before.length;
-      const selectionEnd = selectionStart + selectedText.length;
-
-      textarea.setSelectionRange(selectionStart, selectionEnd);
-    });
-  }
-
-  function applyLineFormat(prefix) {
-    const textarea = contentRef.current;
-    if (!textarea) return;
-
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-
-    const lineStart = content.lastIndexOf("\n", start - 1) + 1;
-    const nextLineBreak = content.indexOf("\n", end);
-    const lineEnd = nextLineBreak === -1 ? content.length : nextLineBreak;
-
-    const selectedText = content.substring(lineStart, lineEnd);
-    const lines = selectedText.split("\n");
-
-    const formattedText = lines
-      .map((line) => prefix + line)
-      .join("\n");
-
-    const newContent =
-      content.substring(0, lineStart) +
-      formattedText +
-      content.substring(lineEnd);
-
-    setContent(newContent);
-
-    requestAnimationFrame(() => {
-      textarea.focus();
-      textarea.setSelectionRange(
-        lineStart,
-        lineStart + formattedText.length
-      );
-    });
-  }
+  }, [clubId, user, areaType, cycleId]);
 
   function addTag(tagValue) {
     const cleanTag = tagValue.trim().replace(/^#/, "");
 
     if (!cleanTag) return;
 
-    if (tags.some((tag) => tag.toLowerCase() === cleanTag.toLowerCase())) {
+    if (
+      tags.some(
+        (tag) => tag.toLowerCase() === cleanTag.toLowerCase()
+      )
+    ) {
       setNewTag("");
       return;
     }
@@ -153,7 +148,9 @@ function CreatePost({ user }) {
   }
 
   function removeTag(tagToRemove) {
-    setTags((previous) => previous.filter((tag) => tag !== tagToRemove));
+    setTags((previous) =>
+      previous.filter((tag) => tag !== tagToRemove)
+    );
   }
 
   async function handleSubmit(event) {
@@ -161,33 +158,34 @@ function CreatePost({ user }) {
 
     if (!user || !club || publishing) return;
 
+    if (hasSpoiler && !spoilerDescription.trim()) {
+      setMessage("Informe de qual parte é o spoiler da publicação.");
+      return;
+    }
+
     setPublishing(true);
     setMessage("");
 
     try {
-      const postId = await createClubPost(clubId, user, {
+      await createClubPost(clubId, user, {
         title,
         content,
         category,
-        tags
+        tags,
+        areaType,
+        cycleId,
+        hasSpoiler,
+        spoilerDescription: hasSpoiler ? spoilerDescription.trim() : null,
+        image: postImage?.image || null,
+        imageThumb: postImage?.thumb || null
       });
 
-      if (postImage) {
-        try {
-          await savePostImage(postId, clubId, postImage);
-        } catch (imageError) {
-          console.error("Erro ao salvar imagem da publicação:", imageError);
-
-          window.alert(
-            "A publicação foi criada, mas não foi possível salvar a imagem."
-          );
-        }
-      }
-
-      navigate(`/clube/${clubId}`);
+      navigate(backUrl);
     } catch (error) {
       console.error("Erro ao criar publicação:", error);
-      setMessage(error.message || "Não foi possível criar a publicação.");
+      setMessage(
+        error.message || "Não foi possível criar a publicação."
+      );
     } finally {
       setPublishing(false);
     }
@@ -212,17 +210,30 @@ function CreatePost({ user }) {
 
   return (
     <main className="create-post-page">
-      <Link to={`/clube/${clubId}`} className="create-post-back">
+      <Link to={backUrl} className="create-post-back">
         ← Voltar para {club.name}
       </Link>
 
       <section className="create-post-container">
         <header className="create-post-header">
           <span>{club.category}</span>
+
           <h1>Nova publicação</h1>
+
           <p>
             Publicando em <strong>{club.name}</strong>
           </p>
+
+          {club.format === "cycles" && (
+            <p className="create-post-area">
+              Área:{" "}
+              <strong>
+                {areaType === "general"
+                  ? "Geral"
+                  : cycle?.title || "Ciclo"}
+              </strong>
+            </p>
+          )}
         </header>
 
         <form onSubmit={handleSubmit} className="create-post-form">
@@ -252,59 +263,74 @@ function CreatePost({ user }) {
             ))}
           </select>
 
-          <label htmlFor="post-content">Texto da publicação</label>
+          <label htmlFor="post-content">
+            Texto da publicação
+          </label>
 
-          <div className="format-toolbar">
-            <button type="button" onClick={() => applyInlineFormat("**", "**")} title="Negrito">
-              <strong>B</strong>
-            </button>
-
-            <button type="button" onClick={() => applyInlineFormat("*", "*")} title="Itálico">
-              <em>I</em>
-            </button>
-
-            <button type="button" onClick={() => applyInlineFormat("`", "`")} title="Código">
-              {"</>"}
-            </button>
-
-            <span className="toolbar-divider" />
-
-            <button type="button" onClick={() => applyLineFormat("## ")} title="Título">
-              H2
-            </button>
-
-            <button type="button" onClick={() => applyLineFormat("### ")} title="Subtítulo">
-              H3
-            </button>
-
-            <span className="toolbar-divider" />
-
-            <button type="button" onClick={() => applyLineFormat("- ")} title="Lista">
-              • Lista
-            </button>
-
-            <button type="button" onClick={() => applyLineFormat("1. ")} title="Lista numerada">
-              1. Lista
-            </button>
-
-            <button type="button" onClick={() => applyLineFormat("> ")} title="Citação">
-              ❝
-            </button>
-          </div>
-
-          <textarea
-            ref={contentRef}
+          <RichTextEditor
             id="post-content"
             value={content}
-            onChange={(event) => setContent(event.target.value)}
+            onChange={setContent}
             placeholder="Escreva o que deseja compartilhar com o clube..."
-            rows={12}
-            required
+            minHeight={220}
           />
 
           <small className="format-help">
-            Selecione um trecho do texto e escolha uma formatação.
+            Use os botões para formatar o texto visualmente ou selecione um trecho e clique em &ldquo;Ocultar spoiler&rdquo; para esconder uma parte específica.
           </small>
+
+          <div className="spoiler-post-box">
+            <label htmlFor="post-has-spoiler">
+              Esta publicação contém spoilers?
+            </label>
+
+            <div className="spoiler-radio-row" id="post-has-spoiler">
+              <label className="spoiler-radio-option">
+                <input
+                  type="radio"
+                  name="postSpoiler"
+                  checked={!hasSpoiler}
+                  onChange={() => {
+                    setHasSpoiler(false);
+                    setSpoilerDescription("");
+                    setMessage("");
+                  }}
+                />
+                <span>Não</span>
+              </label>
+
+              <label className="spoiler-radio-option">
+                <input
+                  type="radio"
+                  name="postSpoiler"
+                  checked={hasSpoiler}
+                  onChange={() => {
+                    setHasSpoiler(true);
+                    setMessage("");
+                  }}
+                />
+                <span>Sim</span>
+              </label>
+            </div>
+
+            {hasSpoiler && (
+              <div className="spoiler-detail-field">
+                <label htmlFor="post-spoiler-description">
+                  De qual parte é o spoiler?
+                </label>
+                <input
+                  id="post-spoiler-description"
+                  type="text"
+                  value={spoilerDescription}
+                  onChange={(event) =>
+                    setSpoilerDescription(event.target.value)
+                  }
+                  placeholder="Ex.: Capítulo 4, final da 2ª temporada, chefe final..."
+                  required
+                />
+              </div>
+            )}
+          </div>
 
           <div className="create-post-image">
             <label>Imagem (opcional)</label>
@@ -318,7 +344,10 @@ function CreatePost({ user }) {
 
           <div className="create-post-tags">
             <label>Tags</label>
-            <p>Escolha algumas sugestões ou crie suas próprias.</p>
+
+            <p>
+              Escolha algumas sugestões ou crie suas próprias.
+            </p>
 
             <div className="suggested-tags">
               {options.suggestedTags.map((tag) => {
@@ -328,8 +357,14 @@ function CreatePost({ user }) {
                   <button
                     type="button"
                     key={tag}
-                    className={selected ? "suggested-tag selected" : "suggested-tag"}
-                    onClick={() => selected ? removeTag(tag) : addTag(tag)}
+                    className={
+                      selected
+                        ? "suggested-tag selected"
+                        : "suggested-tag"
+                    }
+                    onClick={() =>
+                      selected ? removeTag(tag) : addTag(tag)
+                    }
                   >
                     {selected ? "✓ " : "+ "}
                     {tag}
@@ -365,6 +400,7 @@ function CreatePost({ user }) {
               {tags.map((tag) => (
                 <span className="selected-tag" key={tag}>
                   #{tag}
+
                   <button
                     type="button"
                     onClick={() => removeTag(tag)}
@@ -379,10 +415,12 @@ function CreatePost({ user }) {
             <small>{tags.length}/20 tags</small>
           </div>
 
-          {message && <p className="create-post-message">{message}</p>}
+          {message && (
+            <p className="create-post-message">{message}</p>
+          )}
 
           <div className="create-post-actions">
-            <Link to={`/clube/${clubId}`}>Cancelar</Link>
+            <Link to={backUrl}>Cancelar</Link>
 
             <button
               type="submit"

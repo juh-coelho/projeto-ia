@@ -1,4 +1,3 @@
-
 import {
   collection,
   addDoc,
@@ -9,12 +8,14 @@ import {
   where,
   updateDoc,
   deleteDoc,
-  serverTimestamp
+  serverTimestamp,
+  runTransaction
 } from "firebase/firestore";
 
 import { db } from "../firebase";
 import { getPublicProfile, getPublicDisplayName } from "./userService";
 import { deletePostImage } from "./postImageService";
+import { getCycleAreaId, getGeneralAreaId } from "./clubService";
 
 // ----------------------------------------
 // UTILITÁRIOS
@@ -35,26 +36,56 @@ async function getAuthorName(user) {
   }
 }
 
+function getDateValue(value) {
+  return value?.toMillis?.() || 0;
+}
+
+// Publicação fixada primeiro, depois destacadas e, por fim,
+// as publicações comuns mais recentes.
 function sortPosts(posts) {
-  return posts.sort((a, b) => {
-    if (a.isPinned !== b.isPinned) {
+  return [...posts].sort((a, b) => {
+    if (Boolean(a.isPinned) !== Boolean(b.isPinned)) {
       return a.isPinned ? -1 : 1;
     }
 
-    const dateA = a.createdAt?.toMillis?.() || 0;
-    const dateB = b.createdAt?.toMillis?.() || 0;
+    if (Boolean(a.isFeatured) !== Boolean(b.isFeatured)) {
+      return a.isFeatured ? -1 : 1;
+    }
 
-    return dateB - dateA;
+    if (a.isFeatured && b.isFeatured) {
+      const featuredA = getDateValue(a.featuredAt);
+      const featuredB = getDateValue(b.featuredAt);
+
+      if (featuredA !== featuredB) {
+        return featuredB - featuredA;
+      }
+    }
+
+    return getDateValue(b.createdAt) - getDateValue(a.createdAt);
   });
 }
 
 function sortByDate(items) {
-  return items.sort((a, b) => {
-    const dateA = a.createdAt?.toMillis?.() || 0;
-    const dateB = b.createdAt?.toMillis?.() || 0;
-
-    return dateA - dateB;
+  return [...items].sort((a, b) => {
+    return getDateValue(a.createdAt) - getDateValue(b.createdAt);
   });
+}
+
+function getPostAreaData(post) {
+  const areaType = post.areaType || "general";
+  const cycleId = areaType === "cycle" ? post.cycleId : null;
+
+  const areaId =
+    post.areaId ||
+    (areaType === "cycle"
+      ? getCycleAreaId(post.clubId, cycleId)
+      : getGeneralAreaId(post.clubId));
+
+  return {
+    areaType,
+    cycleId,
+    areaId
+  };
 }
 
 // Substitui o nome salvo no registro pelo nome público atual do autor.
@@ -78,7 +109,11 @@ async function withCurrentAuthorNames(items, idField, nameField) {
 // PUBLICAÇÕES
 // ----------------------------------------
 
-export async function getClubPosts(clubId) {
+export async function getClubPosts(
+  clubId,
+  areaType = "general",
+  cycleId = null
+) {
   const postsQuery = query(
     collection(db, "posts"),
     where("clubId", "==", clubId)
@@ -91,8 +126,22 @@ export async function getClubPosts(clubId) {
     ...document.data()
   }));
 
+  const filteredPosts = posts.filter((post) => {
+    const postAreaType = post.areaType || "general";
+
+    if (areaType === "general") {
+      return postAreaType === "general";
+    }
+
+    if (areaType === "cycle") {
+      return postAreaType === "cycle" && post.cycleId === cycleId;
+    }
+
+    return false;
+  });
+
   const postsWithNames = await withCurrentAuthorNames(
-    posts,
+    filteredPosts,
     "authorId",
     "authorName"
   );
@@ -121,10 +170,16 @@ export async function getClubPost(postId) {
   return postWithName;
 }
 
+// Criar publicação vinculada à área escolhida.
 export async function createClubPost(clubId, user, postData) {
-  const title = postData.title.trim();
-  const content = postData.content.trim();
+  const title = postData.title?.trim();
+  const content = postData.content?.trim();
   const category = postData.category;
+  const hasSpoiler = Boolean(postData.hasSpoiler);
+  const spoilerDescription = hasSpoiler
+    ? postData.spoilerDescription?.trim() || "Conteúdo com spoiler"
+    : null;
+
   const tags = [...new Set(
     (postData.tags || [])
       .map((tag) => tag.trim())
@@ -143,28 +198,90 @@ export async function createClubPost(clubId, user, postData) {
     throw new Error("Selecione uma categoria.");
   }
 
+  const areaType = postData.areaType || "general";
+  const cycleId = areaType === "cycle" ? postData.cycleId : null;
+
+  if (areaType !== "general" && areaType !== "cycle") {
+    throw new Error("Área de publicação inválida.");
+  }
+
+  if (areaType === "cycle" && !cycleId) {
+    throw new Error("Selecione o ciclo da publicação.");
+  }
+
+  let areaId;
+
+  if (areaType === "general") {
+    areaId = getGeneralAreaId(clubId);
+  } else {
+    const cycleSnapshot = await getDoc(doc(db, "cycles", cycleId));
+
+    if (
+      !cycleSnapshot.exists() ||
+      cycleSnapshot.data().clubId !== clubId
+    ) {
+      throw new Error("O ciclo selecionado não pertence a este clube.");
+    }
+
+    areaId = getCycleAreaId(clubId, cycleId);
+  }
+
   const authorName = await getAuthorName(user);
 
   const postRef = await addDoc(collection(db, "posts"), {
     clubId,
-    areaType: "general",
-    cycleId: null,
-    areaId: `${clubId}_general`,
+    areaType,
+    cycleId,
+    areaId,
     authorId: user.uid,
     authorName,
     title,
     content,
     category,
     tags,
+    hasSpoiler,
+    spoilerDescription,
     isPinned: false,
     isFeatured: false,
+    featuredAt: null,
     createdAt: serverTimestamp()
   });
 
   return postRef.id;
 }
 
+// Excluir publicação, comentários e compartilhamentos relacionados.
 export async function deleteClubPost(postId, clubId) {
+  const postRef = doc(db, "posts", postId);
+  const postSnapshot = await getDoc(postRef);
+
+  if (!postSnapshot.exists()) {
+    throw new Error("Publicação não encontrada.");
+  }
+
+  const post = postSnapshot.data();
+
+  if (post.clubId !== clubId) {
+    throw new Error("Esta publicação não pertence ao clube informado.");
+  }
+
+  const { areaId } = getPostAreaData({
+    ...post,
+    clubId
+  });
+
+  const areaRef = doc(db, "clubAreas", areaId);
+  const areaSnapshot = await getDoc(areaRef);
+
+  if (
+    areaSnapshot.exists() &&
+    areaSnapshot.data().pinnedPostId === postId
+  ) {
+    await updateDoc(areaRef, {
+      pinnedPostId: null
+    });
+  }
+
   const commentsQuery = query(
     collection(db, "comments"),
     where("postId", "==", postId),
@@ -192,12 +309,114 @@ export async function deleteClubPost(postId, clubId) {
   // da imagem consulta o autor da publicação.
   await deletePostImage(postId);
 
-  await deleteDoc(doc(db, "posts", postId));
+  await deleteDoc(postRef);
 }
 
+// Fixar ou desafixar uma publicação.
 export async function togglePinPost(postId, isPinned) {
-  await updateDoc(doc(db, "posts", postId), {
-    isPinned: !isPinned
+  const postRef = doc(db, "posts", postId);
+
+  await runTransaction(db, async (transaction) => {
+    const postSnapshot = await transaction.get(postRef);
+
+    if (!postSnapshot.exists()) {
+      throw new Error("Publicação não encontrada.");
+    }
+
+    const post = {
+      id: postSnapshot.id,
+      ...postSnapshot.data()
+    };
+
+    const { areaId } = getPostAreaData(post);
+    const areaRef = doc(db, "clubAreas", areaId);
+    const areaSnapshot = await transaction.get(areaRef);
+
+    const currentPinnedPostId = areaSnapshot.exists()
+      ? areaSnapshot.data().pinnedPostId
+      : null;
+
+    if (isPinned) {
+      if (
+        currentPinnedPostId &&
+        currentPinnedPostId !== postId
+      ) {
+        const previousPostRef = doc(
+          db,
+          "posts",
+          currentPinnedPostId
+        );
+
+        const previousPostSnapshot = await transaction.get(
+          previousPostRef
+        );
+
+        if (previousPostSnapshot.exists()) {
+          transaction.update(previousPostRef, {
+            isPinned: false
+          });
+        }
+      }
+
+      transaction.update(postRef, {
+        isPinned: false
+      });
+
+      if (areaSnapshot.exists()) {
+        transaction.update(areaRef, {
+          pinnedPostId: null
+        });
+      }
+    } else {
+      if (
+        currentPinnedPostId &&
+        currentPinnedPostId !== postId
+      ) {
+        const previousPostRef = doc(
+          db,
+          "posts",
+          currentPinnedPostId
+        );
+
+        const previousPostSnapshot = await transaction.get(
+          previousPostRef
+        );
+
+        if (previousPostSnapshot.exists()) {
+          transaction.update(previousPostRef, {
+            isPinned: false
+          });
+        }
+      }
+
+      transaction.update(postRef, {
+        isPinned: true
+      });
+
+      if (areaSnapshot.exists()) {
+        transaction.update(areaRef, {
+          pinnedPostId: postId
+        });
+      } else {
+        transaction.set(areaRef, {
+          clubId: post.clubId,
+          areaType: post.areaType || "general",
+          cycleId: post.cycleId || null,
+          pinnedPostId: postId,
+          createdAt: serverTimestamp()
+        });
+      }
+    }
+  });
+}
+
+// Destacar ou retirar destaque de uma publicação.
+export async function toggleFeaturePost(postId, isFeatured) {
+  const postRef = doc(db, "posts", postId);
+
+  await updateDoc(postRef, {
+    isFeatured: !isFeatured,
+    featuredAt: !isFeatured ? serverTimestamp() : null
   });
 }
 
@@ -232,13 +451,19 @@ export async function createPostComment(
   postId,
   clubId,
   user,
-  content
+  content,
+  spoilerOptions = {}
 ) {
   const cleanContent = content.trim();
 
   if (!cleanContent) {
     throw new Error("O comentário não pode estar vazio.");
   }
+
+  const hasSpoiler = Boolean(spoilerOptions?.hasSpoiler);
+  const spoilerDescription = hasSpoiler
+    ? spoilerOptions?.spoilerDescription?.trim() || "Conteúdo com spoiler"
+    : null;
 
   const authorName = await getAuthorName(user);
 
@@ -248,6 +473,8 @@ export async function createPostComment(
     authorId: user.uid,
     authorName,
     content: cleanContent,
+    hasSpoiler,
+    spoilerDescription,
     createdAt: serverTimestamp()
   });
 }
@@ -387,8 +614,8 @@ export async function getSharedPosts(userId) {
   );
 
   return validResults.sort((a, b) => {
-    const dateA = a.createdAt?.toMillis?.() || 0;
-    const dateB = b.createdAt?.toMillis?.() || 0;
+    const dateA = getDateValue(a.createdAt);
+    const dateB = getDateValue(b.createdAt);
 
     return dateB - dateA;
   });

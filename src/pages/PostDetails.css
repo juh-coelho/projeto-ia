@@ -1,4 +1,3 @@
-
 .post-details-page {
   max-width: 850px;
   margin: 35px auto;
@@ -20,9 +19,22 @@
   background: white;
 }
 
+.post-spoiler-locked {
+  filter: blur(8px);
+  pointer-events: none;
+  user-select: none;
+}
+
 .post-details-card h1 {
   margin: 16px 0;
   overflow-wrap: anywhere;
+}
+
+.post-details-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .post-details-top {
@@ -37,6 +49,16 @@
   border-radius: 20px;
   background: #eee;
   font-size: 13px;
+}
+
+.post-details-spoiler-tag {
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #fdf0df;
+  border: 1px solid #e6c699;
+  color: #7d480e;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .post-details-author {
@@ -55,6 +77,11 @@
 
 .formatted-content p {
   margin: 0 0 16px;
+}
+
+.formatted-content .formatted-main-heading {
+  font-size: 26px;
+  margin: 26px 0 12px;
 }
 
 .formatted-content h2,
@@ -82,34 +109,186 @@
   font-family: monospace;
 }
 
-.post-details-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 25px;
+/* Spoiler inline nos textos */
+/* Spoiler inline nos textos */
+
+.inline-spoiler {
+  display: inline-block;
+  padding: 2px 10px;
+  margin: 0 3px;
+  border-radius: 6px;
+  cursor: pointer;
+  vertical-align: baseline;
+  transition: background 0.15s, border-color 0.15s;
 }
 
-.post-details-tags span {
-  padding: 6px 10px;
-  border-radius: 15px;
-  background: #f0f0f0;
+.inline-spoiler.is-hidden {
+  background: #e9e5dc;
+  color: #292929;
+  border: 1px dashed #7a7365;
   font-size: 13px;
+  font-weight: 600;
+  user-select: none;
+  opacity: 0.9;
 }
 
-.post-details-actions {
+.inline-spoiler.is-hidden:hover {
+  background: #ded8cb;
+  border-style: solid;
+}
+.inline-spoiler.is-revealed {
+  display: inline;
+  padding: 2px 6px;
+  background: #f6f3ec;
+  border: 1px solid #c9c1b2;
+  color: inherit;
+}
+
+.inline-spoiler-rehide {
+  margin-left: 6px;
+  font-size: 11px;
+  opacity: 0.75;
+}
+/* Modal de aviso de spoiler da publicação */
+
+.spoiler-warning-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(20, 18, 15, 0.55);
+}
+
+.spoiler-warning-modal {
+  width: min(460px, 100%);
+  padding: 26px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+}
+
+.spoiler-modal-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: #fdf0df;
+  color: #7d480e;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.spoiler-warning-modal h2 {
+  margin: 12px 0 8px;
+  font-size: 22px;
+}
+
+.spoiler-modal-topic {
+  margin: 0 0 8px;
+  color: #333;
+  font-size: 15px;
+}
+
+.spoiler-modal-text {
+  margin: 0 0 20px;
+  color: #666;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.spoiler-modal-actions {
   display: flex;
   justify-content: flex-end;
-  margin-top: 25px;
-  padding-top: 18px;
-  border-top: 1px solid #eee;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
-.post-delete-button {
-  border: none;
-  background: transparent;
-  color: #a22;
+.spoiler-btn-secondary,
+.spoiler-btn-primary {
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 14px;
   cursor: pointer;
 }
+
+.spoiler-btn-secondary {
+  border: 1px solid #ccc;
+  background: #f7f7f7;
+  color: #333;
+}
+
+.spoiler-btn-primary {
+  border: none;
+  background: #222;
+  color: #fff;
+  font-weight: 600;
+}
+
+/* MENU DE TRÊS PONTINHOS */
+
+.post-options-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.post-options-trigger {
+  width: 36px;
+  height: 36px;
+  border: 1px solid #ddd;
+  border-radius: 50%;
+  background: white;
+  color: #333;
+  font-size: 25px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.post-options-trigger:hover {
+  background: #f2f2f2;
+}
+
+.post-options-dropdown {
+  position: absolute;
+  z-index: 20;
+  top: 40px;
+  right: 0;
+  min-width: 180px;
+  padding: 6px;
+  border: 1px solid #ddd;
+  border-radius: 9px;
+  background: white;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.12);
+}
+
+.post-options-dropdown button {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #333;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.post-options-dropdown button:hover {
+  background: #f1f1f1;
+}
+
+.post-options-dropdown button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.post-options-dropdown .post-option-delete {
+  color: #a22;
+}
+
+/* COMENTÁRIOS */
 
 .post-comments-section {
   margin-top: 24px;
@@ -137,7 +316,39 @@
   resize: vertical;
 }
 
-.post-details-comment-form button {
+.comment-spoiler-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #e6e2da;
+  border-radius: 8px;
+  background: #faf8f4;
+}
+
+.comment-spoiler-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #333;
+  cursor: pointer;
+}
+
+.comment-spoiler-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+  background: #fff;
+}
+
+.post-details-comment-form > button {
   padding: 10px 17px;
   border: none;
   border-radius: 7px;
@@ -146,7 +357,7 @@
   cursor: pointer;
 }
 
-.post-details-comment-form button:disabled {
+.post-details-comment-form > button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -175,6 +386,7 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
+  margin-bottom: 10px;
 }
 
 .post-details-comment-header div {
@@ -194,9 +406,43 @@
   cursor: pointer;
 }
 
-.post-details-comment p {
-  margin-bottom: 0;
-  overflow-wrap: anywhere;
+.comment-spoiler-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.comment-spoiler-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.comment-spoiler-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #7d480e;
+  background: #fdf0df;
+  padding: 3px 8px;
+  border-radius: 10px;
+}
+
+.comment-spoiler-toggle {
+  border: 1px solid #d4cfc4;
+  background: #f8f6f2;
+  color: #333;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.comment-spoiler-content.is-blurred {
+  filter: blur(6px);
+  cursor: pointer;
+  user-select: none;
 }
 
 .post-details-message {
@@ -208,5 +454,9 @@
   .post-details-card,
   .post-comments-section {
     padding: 18px;
+  }
+
+  .post-options-dropdown {
+    min-width: 165px;
   }
 }

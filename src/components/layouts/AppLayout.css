@@ -1,0 +1,19 @@
+.ec-app-shell {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 20px 20px 64px;
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.ec-app-content {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .ec-app-shell {
+    padding: 14px 10px 48px;
+  }
+}
