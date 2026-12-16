@@ -1,50 +1,518 @@
-
-.home {
-  min-height: calc(100vh - 72px);
+.ec-home {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 8px 0 56px;
+  color: var(--ec-text);
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 }
 
-.hero {
-  min-height: 340px;
-  padding: 60px 8%;
-  background-color: #57436f;
-  color: white;
-
+.ec-hero-banner {
+  background-color: var(--ec-surface);
+  border: 1px solid var(--ec-border);
+  border-radius: 18px;
+  padding: 28px;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 20px;
 }
 
-.hero h1 {
-  font-size: 42px;
+.ec-hero-eyebrow {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ec-accent);
+  margin-bottom: 6px;
 }
 
-.hero p {
-  max-width: 550px;
-  font-size: 18px;
+.ec-hero-banner h1 {
+  margin: 0 0 8px;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: clamp(30px, 4vw, 40px);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--ec-text);
+}
+
+.ec-hero-banner p {
+  margin: 0;
+  max-width: 580px;
+  font-size: 14.5px;
   line-height: 1.6;
+  color: var(--ec-text-muted);
 }
 
-.hero button {
-  padding: 12px 24px;
-  border: none;
-  border-radius: 8px;
-  background-color: white;
-  color: #57436f;
-  font-weight: bold;
+.ec-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
-.featured-clubs {
-  padding: 48px 8%;
+.ec-hero-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 18px;
+  border-radius: 10px;
+  background-color: var(--ec-accent);
+  color: #faf8f5;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 0.15s ease;
 }
 
-.featured-clubs h2 {
-  margin-bottom: 12px;
-  font-size: 28px;
+.ec-hero-btn-primary:hover {
+  background-color: var(--ec-accent-hover);
 }
 
-.featured-clubs p {
-  color: #666;
+.ec-hero-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--ec-border-strong);
+  background-color: var(--ec-surface);
+  color: var(--ec-text);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ec-hero-btn-secondary:hover {
+  background-color: var(--ec-surface-subtle);
+}
+
+/* Seção de clubes públicos quando deslogado */
+.ec-guest-public-section {
+  margin-top: 26px;
+}
+
+.ec-home-view-all {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ec-accent);
+  text-decoration: none;
+}
+
+.ec-home-view-all:hover {
+  text-decoration: underline;
+}
+
+.ec-guest-clubs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 18px;
+}
+
+.ec-guest-club-card {
+  background-color: var(--ec-surface);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ec-guest-club-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ec-guest-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: var(--ec-surface-subtle);
+  color: var(--ec-text-muted);
+}
+
+.ec-guest-badge.is-public {
+  background-color: var(--ec-accent-soft);
+  color: var(--ec-accent);
+}
+
+.ec-guest-club-card h3 {
+  margin: 4px 0 0;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 21px;
+  font-weight: 500;
+}
+
+.ec-guest-club-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ec-text-muted);
+}
+
+.ec-guest-club-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--ec-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--ec-text-muted);
+}
+
+.ec-guest-club-footer a {
+  color: var(--ec-accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* Grid principal: Feed | Lateral Direita */
+.ec-home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 24px;
+  margin-top: 24px;
+  align-items: start;
+}
+
+.ec-home-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.ec-home-section-head h2 {
+  margin: 0;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 24px;
+  font-weight: 500;
+}
+
+.ec-home-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ec-home-pill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--ec-border);
+  background-color: var(--ec-surface);
+  color: var(--ec-text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ec-home-pill.is-active {
+  background-color: var(--ec-accent);
+  border-color: var(--ec-accent);
+  color: #faf8f5;
+  font-weight: 600;
+}
+
+.ec-home-empty {
+  background-color: var(--ec-surface);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+  padding: 36px 24px;
+  text-align: center;
+  color: var(--ec-text-muted);
+}
+
+.ec-home-empty h3 {
+  margin: 0 0 8px;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 21px;
+  font-weight: 500;
+  color: var(--ec-text);
+}
+
+.ec-home-empty p {
+  margin: 0 0 18px;
+  font-size: 14px;
+}
+
+.ec-home-posts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ec-home-post-card {
+  background-color: var(--ec-surface);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+  padding: 20px 22px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ec-home-post-card:hover {
+  border-color: var(--ec-border-strong);
+  box-shadow: 0 4px 16px -6px rgba(36, 32, 28, 0.06);
+}
+
+.ec-home-post-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ec-home-post-author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ec-home-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background-color: var(--ec-accent-soft);
+  color: var(--ec-accent);
+  border: 1px solid rgba(59, 94, 80, 0.25);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.ec-home-post-author strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ec-text);
+}
+
+.ec-home-post-author small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ec-text-muted);
+}
+
+.ec-home-club-link {
+  color: var(--ec-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ec-home-club-link:hover {
+  text-decoration: underline;
+}
+
+.ec-home-spoiler-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background-color: var(--ec-danger-soft);
+  color: var(--ec-danger);
+  flex-shrink: 0;
+}
+
+.ec-home-post-link {
+  display: block;
+  margin-top: 12px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.ec-home-post-link h3 {
+  margin: 0 0 8px;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ec-text);
+}
+
+.ec-home-post-excerpt {
+  font-size: 13.5px;
   line-height: 1.6;
+  color: var(--ec-text-muted);
+}
+
+/* Garante blur nos cards de spoiler no feed */
+.ec-home-post-excerpt.is-spoiler-blurred,
+.ec-home-post-excerpt.is-spoiler-blurred * {
+  filter: blur(6px);
+  user-select: none;
+}
+
+.ec-home-read-more {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ec-accent);
+}
+
+/* Lateral direita */
+.ec-home-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.ec-home-side-card {
+  background-color: var(--ec-surface);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+  padding: 18px 20px;
+}
+
+.ec-home-side-card h3 {
+  margin: 0;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 19px;
+  font-weight: 500;
+}
+
+.ec-home-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ec-home-side-head a {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ec-accent);
+  text-decoration: none;
+}
+
+.ec-home-side-empty {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--ec-text-muted);
+}
+
+.ec-home-cycle-list,
+.ec-home-clubs-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ec-home-cycle-item a {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ec-border);
+  background-color: var(--ec-bg);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease;
+}
+
+.ec-home-cycle-item a:hover {
+  border-color: var(--ec-accent);
+}
+
+.ec-home-cycle-item strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ec-text);
+}
+
+.ec-home-cycle-item span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ec-text-muted);
+  margin-top: 2px;
+}
+
+.ec-home-cycle-item small {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ec-accent);
+}
+
+.ec-home-cycle-item small.is-upcoming {
+  color: var(--ec-danger);
+}
+
+.ec-home-mini-club {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  text-decoration: none;
+  color: var(--ec-text);
+  transition: background-color 0.12s ease;
+}
+
+.ec-home-mini-club:hover {
+  background-color: var(--ec-surface-subtle);
+}
+
+.ec-home-mini-club strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ec-home-mini-club small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ec-text-muted);
+}
+
+@media (max-width: 900px) {
+  .ec-home-sidebar {
+    display: none;
+  }
+
+  .ec-home-grid {
+    grid-template-columns: 1fr;
+    margin-top: 18px;
+  }
+
+  .ec-guest-clubs-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .ec-hero-banner {
+    padding: 18px 16px;
+    border-radius: 14px;
+  }
+
+  .ec-home-post-card {
+    padding: 16px;
+    border-radius: 14px;
+  }
+}
+
+
+.ec-spoiler-blur-wrap {
+  filter: blur(6px) !important;
+  -webkit-filter: blur(6px) !important;
+  user-select: none;
+  pointer-events: none;
+  transition: filter 0.15s ease;
 }

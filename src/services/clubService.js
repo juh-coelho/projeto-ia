@@ -1,4 +1,3 @@
-
 import {
   collection,
   addDoc,
@@ -101,6 +100,41 @@ async function ensureCreatorMembership(clubId, clubData) {
   } catch (error) {
     console.error("Não foi possível corrigir o registro do criador:", error);
     return false;
+  }
+}
+
+async function isClubAdmin(clubId, clubData, userId) {
+  if (!userId || !clubData) return false;
+
+  if (clubData.creatorId === userId) {
+    return true;
+  }
+
+  const membership = await getClubMembership(clubId, userId);
+  return membership?.role === "admin";
+}
+
+function normalizeImageUrl(rawUrl) {
+  const trimmed = String(rawUrl || "").trim();
+
+  if (!trimmed) {
+    return "";
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error("A URL da imagem deve começar com http:// ou https://.");
+    }
+
+    return parsed.toString();
+  } catch (error) {
+    if (error.message?.includes("http://")) {
+      throw error;
+    }
+
+    throw new Error("Informe um link válido para a imagem (http:// ou https://).");
   }
 }
 
@@ -266,17 +300,48 @@ export async function getClubById(clubId) {
 // CICLOS
 // ----------------------------------------
 
-function convertToDate(value) {
-  if (value instanceof Date) return value;
+function convertToDate(value, isEndOfDay = false) {
+  if (!value) return null;
 
-  if (value?.toDate) return value.toDate();
-
-  if (typeof value === "string" || typeof value === "number") {
-    const date = new Date(value);
-
-    if (!Number.isNaN(date.getTime())) {
-      return date;
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null;
+    const copy = new Date(value.getTime());
+    if (
+      isEndOfDay &&
+      copy.getHours() === 0 &&
+      copy.getMinutes() === 0 &&
+      copy.getSeconds() === 0
+    ) {
+      copy.setHours(23, 59, 59, 999);
     }
+    return copy;
+  }
+
+  if (value?.toDate) {
+    return value.toDate();
+  }
+
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    const dateOnlyMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+
+    if (dateOnlyMatch) {
+      const year = Number(dateOnlyMatch[1]);
+      const month = Number(dateOnlyMatch[2]) - 1;
+      const day = Number(dateOnlyMatch[3]);
+
+      return isEndOfDay
+        ? new Date(year, month, day, 23, 59, 59, 999)
+        : new Date(year, month, day, 0, 0, 0, 0);
+    }
+
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  if (typeof value === "number") {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
   }
 
   return null;
@@ -284,8 +349,8 @@ function convertToDate(value) {
 
 function getCycleStatus(cycle) {
   const now = new Date();
-  const start = convertToDate(cycle.startAt);
-  const end = convertToDate(cycle.endAt);
+  const start = convertToDate(cycle.startAt, false);
+  const end = convertToDate(cycle.endAt, true);
 
   if (!start || !end) return "scheduled";
 
@@ -296,7 +361,7 @@ function getCycleStatus(cycle) {
 }
 
 function sortCycles(cycles) {
-  return cycles.sort((a, b) => {
+  return [...cycles].sort((a, b) => {
     const statusA = getCycleStatus(a);
     const statusB = getCycleStatus(b);
 
@@ -309,6 +374,87 @@ function sortCycles(cycles) {
 
     return dateB - dateA;
   });
+}
+
+async function validateCycleOperation(
+  clubId,
+  cycleData,
+  ignoreCycleId = null
+) {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Você precisa estar conectado.");
+  }
+
+  const club = await getClubById(clubId);
+
+  if (!club) {
+    throw new Error("Clube não encontrado.");
+  }
+
+  if (club.status === "archived") {
+    throw new Error("Não é possível gerenciar ciclos de um clube arquivado.");
+  }
+
+  if (club.format !== "cycles") {
+    throw new Error("Este clube não funciona por ciclos.");
+  }
+
+  const admin = await isClubAdmin(clubId, club, user.uid);
+
+  if (!admin) {
+    throw new Error("Somente administradores podem gerenciar ciclos.");
+  }
+
+  const title = cycleData.title?.trim();
+
+  if (!title) {
+    throw new Error("Informe o nome do ciclo.");
+  }
+
+  const startDate = convertToDate(cycleData.startAt, false);
+  const endDate = convertToDate(cycleData.endAt, true);
+
+  if (!startDate || !endDate) {
+    throw new Error("Informe as datas de início e término.");
+  }
+
+  if (startDate > endDate) {
+    throw new Error("A data de término precisa ser posterior à de início.");
+  }
+
+  const coverImageUrl = normalizeImageUrl(cycleData.coverImageUrl);
+
+  const existingCycles = await getClubCycles(clubId);
+
+  const overlappingCycle = existingCycles.find((cycle) => {
+    if (ignoreCycleId && cycle.id === ignoreCycleId) {
+      return false;
+    }
+
+    const existingStart = convertToDate(cycle.startAt, false);
+    const existingEnd = convertToDate(cycle.endAt, true);
+
+    if (!existingStart || !existingEnd) return false;
+
+    return startDate <= existingEnd && endDate >= existingStart;
+  });
+
+  if (overlappingCycle) {
+    throw new Error(
+      `Este período se sobrepõe ao ciclo "${overlappingCycle.title}".`
+    );
+  }
+
+  return {
+    user,
+    title,
+    description: cycleData.description?.trim() || "",
+    coverImageUrl,
+    startDate,
+    endDate
+  };
 }
 
 // Buscar ciclos de um clube.
@@ -335,67 +481,15 @@ export async function getClubCycles(clubId) {
 }
 
 // Criar um ciclo.
-// Datas podem ser Date, string ou Timestamp.
 export async function createClubCycle(clubId, cycleData) {
-  const user = auth.currentUser;
-
-  if (!user) {
-    throw new Error("Você precisa estar conectado.");
-  }
-
-  const club = await getClubById(clubId);
-
-  if (!club) {
-    throw new Error("Clube não encontrado.");
-  }
-
-  if (club.format !== "cycles") {
-    throw new Error("Este clube não funciona por ciclos.");
-  }
-
-  const membership = await getClubMembership(clubId, user.uid);
-
-  if (!membership || membership.role !== "admin") {
-    throw new Error("Somente administradores podem criar ciclos.");
-  }
-
-  const title = cycleData.title?.trim();
-
-  if (!title) {
-    throw new Error("Informe o nome do ciclo.");
-  }
-
-  const startDate = convertToDate(cycleData.startAt);
-  const endDate = convertToDate(cycleData.endAt);
-
-  if (!startDate || !endDate) {
-    throw new Error("Informe as datas de início e término.");
-  }
-
-  if (startDate > endDate) {
-    throw new Error("A data de término precisa ser posterior à de início.");
-  }
-
-  const existingCycles = await getClubCycles(clubId);
-
-  // Não permite períodos sobrepostos.
-  const hasOverlap = existingCycles.some((cycle) => {
-    const existingStart = convertToDate(cycle.startAt);
-    const existingEnd = convertToDate(cycle.endAt);
-
-    if (!existingStart || !existingEnd) return false;
-
-    return startDate <= existingEnd && endDate >= existingStart;
-  });
-
-  if (hasOverlap) {
-    throw new Error("Este período se sobrepõe ao de outro ciclo.");
-  }
+  const { user, title, description, coverImageUrl, startDate, endDate } =
+    await validateCycleOperation(clubId, cycleData);
 
   const cycleRef = await addDoc(collection(db, "cycles"), {
     clubId,
     title,
-    description: cycleData.description?.trim() || "",
+    description,
+    coverImageUrl,
     startAt: Timestamp.fromDate(startDate),
     endAt: Timestamp.fromDate(endDate),
     createdBy: user.uid,
@@ -413,6 +507,91 @@ export async function createClubCycle(clubId, cycleData) {
   });
 
   return cycleRef.id;
+}
+
+// Editar um ciclo existente.
+export async function updateClubCycle(clubId, cycleId, cycleData) {
+  if (!cycleId) {
+    throw new Error("Ciclo inválido.");
+  }
+
+  const cycleRef = doc(db, "cycles", cycleId);
+  const cycleSnapshot = await getDoc(cycleRef);
+
+  if (!cycleSnapshot.exists() || cycleSnapshot.data().clubId !== clubId) {
+    throw new Error("Ciclo não encontrado neste clube.");
+  }
+
+  const { user, title, description, coverImageUrl, startDate, endDate } =
+    await validateCycleOperation(clubId, cycleData, cycleId);
+
+  await updateDoc(cycleRef, {
+    title,
+    description,
+    coverImageUrl,
+    startAt: Timestamp.fromDate(startDate),
+    endAt: Timestamp.fromDate(endDate),
+    updatedBy: user.uid,
+    updatedAt: serverTimestamp()
+  });
+}
+
+// Excluir um ciclo (somente quando não possui publicações associadas).
+export async function deleteClubCycle(clubId, cycleId) {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Você precisa estar conectado.");
+  }
+
+  const club = await getClubById(clubId);
+
+  if (!club) {
+    throw new Error("Clube não encontrado.");
+  }
+
+  if (club.status === "archived") {
+    throw new Error("Não é possível gerenciar ciclos de um clube arquivado.");
+  }
+
+  const admin = await isClubAdmin(clubId, club, user.uid);
+
+  if (!admin) {
+    throw new Error("Somente administradores podem excluir ciclos.");
+  }
+
+  const cycleRef = doc(db, "cycles", cycleId);
+  const cycleSnapshot = await getDoc(cycleRef);
+
+  if (!cycleSnapshot.exists() || cycleSnapshot.data().clubId !== clubId) {
+    throw new Error("Ciclo não encontrado neste clube.");
+  }
+
+  const cyclePostsQuery = query(
+    collection(db, "posts"),
+    where("clubId", "==", clubId),
+    where("cycleId", "==", cycleId)
+  );
+
+  const cyclePostsSnapshot = await getDocs(cyclePostsQuery);
+
+  if (!cyclePostsSnapshot.empty) {
+    const count = cyclePostsSnapshot.size;
+    throw new Error(
+      `Este ciclo possui ${count} ${
+        count === 1 ? "publicação vinculada" : "publicações vinculadas"
+      } e não pode ser excluído.`
+    );
+  }
+
+  const areaRef = doc(db, "clubAreas", getCycleAreaId(clubId, cycleId));
+  const areaSnapshot = await getDoc(areaRef);
+
+  if (areaSnapshot.exists()) {
+    await deleteDoc(areaRef);
+  }
+
+  await deleteDoc(cycleRef);
 }
 
 // Buscar uma área específica.
@@ -520,6 +699,10 @@ export async function requestToJoinClub(clubId, user) {
 
   if (!club) {
     throw new Error("Clube não encontrado.");
+  }
+
+  if (club.status === "archived") {
+    throw new Error("Não é possível solicitar entrada em um clube arquivado.");
   }
 
   if (club.creatorId === user.uid) {
