@@ -1383,3 +1383,40 @@
   font-size: 11px;
   font-weight: 600;
 }
+
+
+.feed-global-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background-color: var(--ec-accent-soft);
+  border: 1px solid rgba(59, 94, 80, 0.25);
+  color: var(--ec-text);
+  font-size: 12.5px;
+}
+
+.feed-global-banner button {
+  border: none;
+  background: transparent;
+  color: var(--ec-accent);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.post-area-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background-color: var(--ec-surface-subtle);
+  color: var(--ec-text);
+  border: 1px solid var(--ec-border);
+}

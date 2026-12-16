@@ -15,6 +15,7 @@ function getInitials(name = "", email = "") {
 
 function Header({
   user,
+  avatarUrl,
   onLogout,
   theme,
   onToggleTheme,
@@ -73,8 +74,13 @@ function Header({
     let cancelled = false;
 
     if (!currentClubId) {
-      setActiveClubName("");
-      return;
+      const timeoutId = window.setTimeout(() => {
+        if (!cancelled) setActiveClubName("");
+      }, 0);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timeoutId);
+      };
     }
 
     getClubById(currentClubId)
@@ -93,11 +99,18 @@ function Header({
   }, [currentClubId]);
 
   useEffect(() => {
-    setSearchValue(searchParams.get("q") || "");
+    const nextQ = searchParams.get("q") || "";
+    const timeoutId = window.setTimeout(() => {
+      setSearchValue(nextQ);
+    }, 0);
+    return () => window.clearTimeout(timeoutId);
   }, [location.pathname, searchParams]);
 
   useEffect(() => {
-    setMenuOpen(false);
+    const timeoutId = window.setTimeout(() => {
+      setMenuOpen(false);
+    }, 0);
+    return () => window.clearTimeout(timeoutId);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -115,7 +128,7 @@ function Header({
     const value = event.target.value;
     setSearchValue(value);
 
-    if (currentClubId || location.pathname === "/explorar") {
+    if (currentClubId || isExplorePage || isHomePage) {
       const nextParams = new URLSearchParams(searchParams);
       if (value.trim()) {
         nextParams.set("q", value);
@@ -126,31 +139,29 @@ function Header({
     }
   }
 
-  function handleSearchSubmit(event) {
-    event.preventDefault();
+  function handleSearchSubmit(e) {
+    e.preventDefault();
     const trimmed = searchValue.trim();
 
-    if (currentClubId || location.pathname === "/explorar") {
-      const nextParams = new URLSearchParams(searchParams);
+    if (currentClubId || isExplorePage || isHomePage) {
       if (trimmed) {
-        nextParams.set("q", trimmed);
+        navigate(`${location.pathname}?q=${encodeURIComponent(trimmed)}`);
       } else {
-        nextParams.delete("q");
+        navigate(location.pathname);
       }
-      setSearchParams(nextParams);
       return;
     }
 
     if (trimmed) {
-      navigate(`/explorar?q=${encodeURIComponent(trimmed)}`);
+      navigate(`/buscar?q=${encodeURIComponent(trimmed)}`);
     } else {
-      navigate("/explorar");
+      navigate("/buscar");
     }
   }
 
   function handleClearSearch() {
     setSearchValue("");
-    if (currentClubId || location.pathname === "/explorar") {
+    if (currentClubId || isExplorePage || isHomePage) {
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete("q");
       setSearchParams(nextParams, { replace: true });
