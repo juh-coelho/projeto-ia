@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import * as clubService from "../services/clubService";
-import { searchAccessiblePosts } from "../services/postService";
+import { getClubPosts, getAllClubPosts } from "../services/postService";
 import FormattedContent from "../components/FormattedContent";
 import "./Home.css";
 
@@ -64,10 +64,9 @@ function Home({ user }) {
         if (!active) return;
         setClubs(visibleClubs);
 
+        // Deslogado: SOMENTE clubes públicos
+        // Logado: clubes onde participa + clubes públicos
         const allowedClubs = visibleClubs.filter((c) =>
-          user
-            ? Boolean(c.isMember) || c.visibility === "public"
-            : c.visibility === "public"
           user
             ? Boolean(c.isMember) || c.visibility === "public"
             : c.visibility === "public"
@@ -77,10 +76,6 @@ function Home({ user }) {
           ? allowedClubs.filter((c) => c.format === "cycles").slice(0, 6)
           : [];
 
-        if (
-          typeof clubService.getClubCycles === "function" &&
-          cycleClubs.length > 0
-        ) {
         if (
           typeof clubService.getClubCycles === "function" &&
           cycleClubs.length > 0
@@ -143,44 +138,50 @@ function Home({ user }) {
         }
 
         const targetClubs = allowedClubs.slice(0, 6);
+        const collected = [];
 
-        if (
-          typeof postService.getClubPosts === "function" &&
-          targetClubs.length > 0
-        ) {
-          const collected = [];
+        for (const c of targetClubs) {
+          try {
+            const clubPosts =
+              typeof getAllClubPosts === "function"
+                ? await getAllClubPosts(c.id)
+                : await getClubPosts(c.id, "general", null);
 
-          for (const c of targetClubs) {
-            try {
-              const posts = await postService.getClubPosts(
-                c.id,
-                "general",
-                null
-              );
-              if (Array.isArray(posts)) {
-                posts.slice(0, 4).forEach((p) => {
-                  if (!user && c.visibility !== "public") return;
-                  collected.push({
-                    ...p,
-                    clubId: c.id,
-                    clubName: c.name,
-                    clubVisibility: c.visibility
-                  });
+            if (Array.isArray(clubPosts)) {
+              clubPosts.slice(0, 4).forEach((p) => {
+                if (!user && c.visibility !== "public") return;
+                collected.push({
+                  ...p,
+                  clubId: c.id,
+                  clubName: c.name,
+                  clubVisibility: c.visibility
                 });
-              }
-            } catch {
-              // Ignora falhas individuais de consulta
+              });
             }
+          } catch {
+            // Ignora falhas individuais de consulta
           }
+        }
 
-          collected.sort((a, b) => {
-            const da = toDateObj(a.createdAt)?.getTime() || 0;
-            const db = toDateObj(b.createdAt)?.getTime() || 0;
-            return db - da;
-          });
+        collected.sort((a, b) => {
+          const da = toDateObj(a.createdAt)?.getTime() || 0;
+          const db = toDateObj(b.createdAt)?.getTime() || 0;
+          return db - da;
+        });
+
+        const q = searchQuery.trim().toLowerCase();
+        const finalPosts = q
+          ? collected.filter((p) =>
+              `${p.title || ""} ${p.content || ""} ${p.authorName || ""} ${
+                p.clubName || ""
+              }`
+                .toLowerCase()
+                .includes(q)
+            )
+          : collected;
 
         if (active) {
-          setFeedPosts(posts);
+          setFeedPosts(finalPosts);
         }
       } catch (error) {
         console.error("Erro ao carregar página inicial:", error);

@@ -33,7 +33,8 @@ function Header({
   const [profileName, setProfileName] = useState("");
 
   const userMenuRef = useRef(null);
-
+  const isHomePage = location.pathname === "/";
+  const isExplorePage = location.pathname === "/explorar";
   const clubMatch = location.pathname.match(/^\/clube\/([^/]+)/);
   const currentClubId = clubMatch ? clubMatch[1] : null;
 

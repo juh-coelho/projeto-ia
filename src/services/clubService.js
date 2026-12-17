@@ -13,8 +13,11 @@ import {
   Timestamp
 } from "firebase/firestore";
 
+
+
 import { db, auth } from "../firebase";
 import { getPublicProfile } from "./userService";
+import { createNotification } from "./notificationService";
 
 function getProfileName(profile, fallback = "Usuário") {
   if (profile?.username) {
@@ -288,6 +291,7 @@ export async function getClubs(userId = null) {
 }
 
 // Buscar um clube específico.
+
 export async function getClubById(clubId) {
   const clubRef = doc(db, "clubs", clubId);
   const clubSnapshot = await getDoc(clubRef);
@@ -296,13 +300,29 @@ export async function getClubById(clubId) {
 
   const clubData = clubSnapshot.data();
 
-  await ensureCreatorMembership(clubId, clubData);
-  await ensureGeneralArea(clubId);
+  if (auth.currentUser && auth.currentUser.uid === clubData.creatorId) {
+    try {
+      await ensureCreatorMembership(clubId, clubData);
+    } catch (error) {
+      console.warn("Aviso ao garantir vínculo do criador:", error);
+    }
+  }
 
-  const creatorName = await getUserPublicName(
-    clubData.creatorId,
-    clubData.creatorName || "Criador"
-  );
+  try {
+    await ensureGeneralArea(clubId);
+  } catch (error) {
+    console.warn("Aviso ao garantir área geral do clube:", error);
+  }
+
+  let creatorName = clubData.creatorName || "Criador";
+  try {
+    creatorName = await getUserPublicName(
+      clubData.creatorId,
+      clubData.creatorName || "Criador"
+    );
+  } catch (error) {
+    console.warn("Aviso ao buscar nome público do criador:", error);
+  }
 
   return {
     id: clubSnapshot.id,
@@ -310,7 +330,6 @@ export async function getClubById(clubId) {
     creatorName
   };
 }
-
 // ----------------------------------------
 // CICLOS
 // ----------------------------------------
@@ -686,7 +705,7 @@ export async function joinPublicClub(clubId, user) {
   });
 }
 
-// Sair de um clube.
+// Sair de um clube (se for o criador, transfere para o membro mais antigo).
 export async function leaveClub(clubId, user) {
   const club = await getClubById(clubId);
 
@@ -695,7 +714,8 @@ export async function leaveClub(clubId, user) {
   }
 
   if (club.creatorId === user.uid) {
-    throw new Error("O criador não pode sair do clube por aqui.");
+    await transferCreatorToOldestMember(clubId, user.uid);
+    return;
   }
 
   const membership = await getClubMembership(clubId, user.uid);
@@ -912,4 +932,283 @@ export async function getUserClubs(userId) {
   return [...clubs.values()]
     .map((club) => ({ ...club, myRole: roles.get(club.id) || "member" }))
     .sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR"));
+}
+
+// Atualizar informações do clube (nome, descrição, categoria, visibilidade, status).
+export async function updateClubDetails(clubId, updates = {}) {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error("Você precisa estar conectado.");
+  }
+
+  const clubRef = doc(db, "clubs", clubId);
+  const clubSnap = await getDoc(clubRef);
+  if (!clubSnap.exists()) {
+    throw new Error("Clube não encontrado.");
+  }
+
+  const clubData = clubSnap.data();
+  const admin = await isClubAdmin(clubId, clubData, currentUser.uid);
+  if (!admin) {
+    throw new Error("Somente administradores podem editar o clube.");
+  }
+
+  const payload = { updatedAt: serverTimestamp() };
+
+  if (typeof updates.name === "string") {
+    const trimmed = updates.name.trim();
+    if (!trimmed) throw new Error("O nome do clube não pode ficar vazio.");
+    payload.name = trimmed;
+  }
+
+  if (typeof updates.description === "string") {
+    payload.description = updates.description.trim();
+  }
+
+  if (typeof updates.category === "string" && updates.category.trim()) {
+    payload.category = updates.category.trim();
+  }
+
+  if (updates.visibility === "public" || updates.visibility === "private") {
+    payload.visibility = updates.visibility;
+  }
+
+  if (updates.status === "active" || updates.status === "archived") {
+    payload.status = updates.status;
+  }
+
+  await updateDoc(clubRef, payload);
+}
+
+// Promover ou rebaixar membro entre "admin" e "member".
+export async function updateClubMemberRole(clubId, targetUserId, nextRole) {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error("Você precisa estar conectado.");
+  }
+
+  if (nextRole !== "admin" && nextRole !== "member") {
+    throw new Error("Papel inválido.");
+  }
+
+  const clubRef = doc(db, "clubs", clubId);
+  const clubSnap = await getDoc(clubRef);
+  if (!clubSnap.exists()) {
+    throw new Error("Clube não encontrado.");
+  }
+
+  const clubData = clubSnap.data();
+  const admin = await isClubAdmin(clubId, clubData, currentUser.uid);
+  if (!admin) {
+    throw new Error("Somente administradores podem alterar cargos.");
+  }
+
+  if (targetUserId === clubData.creatorId && nextRole !== "admin") {
+    throw new Error("O criador original do clube não pode perder o cargo de admin.");
+  }
+
+  await updateDoc(getMembershipRef(clubId, targetUserId), {
+    role: nextRole
+  });
+}
+
+// Expulsar membro do clube.
+export async function removeClubMember(clubId, targetUserId) {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error("Você precisa estar conectado.");
+  }
+
+  const clubRef = doc(db, "clubs", clubId);
+  const clubSnap = await getDoc(clubRef);
+  if (!clubSnap.exists()) {
+    throw new Error("Clube não encontrado.");
+  }
+
+  const clubData = clubSnap.data();
+  const admin = await isClubAdmin(clubId, clubData, currentUser.uid);
+  if (!admin) {
+    throw new Error("Somente administradores podem expulsar membros.");
+  }
+
+  if (targetUserId === clubData.creatorId) {
+    throw new Error("Não é possível expulsar o criador do clube.");
+  }
+
+  await deleteDoc(getMembershipRef(clubId, targetUserId));
+}
+
+// Transfere a liderança/admin para o membro mais antigo quando o criador sai ou tem conta removida.
+export async function transferCreatorToOldestMember(clubId, departingUserId) {
+  const clubRef = doc(db, "clubs", clubId);
+  const clubSnap = await getDoc(clubRef);
+  if (!clubSnap.exists()) return null;
+
+  const membersSnap = await getDocs(
+    query(collection(db, "clubMembers"), where("clubId", "==", clubId))
+  );
+
+  const remaining = membersSnap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .filter((m) => m.userId !== departingUserId)
+    .sort((a, b) => {
+      const timeA = a.joinedAt?.toMillis ? a.joinedAt.toMillis() : Number.MAX_SAFE_INTEGER;
+      const timeB = b.joinedAt?.toMillis ? b.joinedAt.toMillis() : Number.MAX_SAFE_INTEGER;
+      if (timeA !== timeB) return timeA - timeB;
+      return String(a.userId).localeCompare(String(b.userId));
+    });
+
+  await deleteDoc(getMembershipRef(clubId, departingUserId)).catch(() => {});
+
+  if (remaining.length === 0) {
+    await updateDoc(clubRef, {
+      status: "archived",
+      updatedAt: serverTimestamp()
+    });
+    return null;
+  }
+
+  const successor = remaining[0];
+  await updateDoc(getMembershipRef(clubId, successor.userId), {
+    role: "admin"
+  });
+
+  const successorName = await getUserPublicName(
+    successor.userId,
+    successor.name || "Administrador"
+  );
+
+  await updateDoc(clubRef, {
+    creatorId: successor.userId,
+    creatorName: successorName,
+    updatedAt: serverTimestamp()
+  });
+
+  return successor.userId;
+}
+
+// Enviar convite para um usuário que ainda não está no clube e criar notificação.
+export async function sendClubInvite(clubId, invitedUserId) {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error("Você precisa estar conectado.");
+  }
+
+  const clubSnap = await getDoc(doc(db, "clubs", clubId));
+  if (!clubSnap.exists()) {
+    throw new Error("Clube não encontrado.");
+  }
+
+  const clubData = clubSnap.data();
+  const admin = await isClubAdmin(clubId, clubData, currentUser.uid);
+  if (!admin) {
+    throw new Error("Somente administradores podem enviar convites.");
+  }
+
+  if (await hasJoinedClub(clubId, invitedUserId)) {
+    throw new Error("Este usuário já faz parte do clube.");
+  }
+
+  const existingSnap = await getDocs(
+    query(
+      collection(db, "clubInvites"),
+      where("clubId", "==", clubId),
+      where("invitedUserId", "==", invitedUserId),
+      where("status", "==", "pending")
+    )
+  );
+
+  if (!existingSnap.empty) {
+    throw new Error("Já existe um convite pendente para este usuário.");
+  }
+
+  const [invitedProfile, senderName] = await Promise.all([
+    getPublicProfile(invitedUserId),
+    getUserPublicName(
+      currentUser.uid,
+      currentUser.displayName || "Administrador"
+    )
+  ]);
+
+  const inviteRef = await addDoc(collection(db, "clubInvites"), {
+    clubId,
+    clubName: clubData?.name || "Clube",
+    invitedUserId,
+    invitedName: getProfileName(invitedProfile, "Usuário"),
+    invitedBy: currentUser.uid,
+    status: "pending",
+    createdAt: serverTimestamp()
+  });
+
+  const clubName = clubData?.name || "Clube";
+  const isPrivate = clubData?.visibility === "private";
+
+  await createNotification({
+    recipientId: invitedUserId,
+    actorId: currentUser.uid,
+    actorName: senderName,
+    category: "invite",
+    title: `Convite para o clube "${clubName}"`,
+    message: `${senderName} convidou você para participar do clube ${clubName} (${
+      isPrivate ? "clube privado" : "clube público"
+    }).`,
+    clubId,
+    clubName,
+    inviteId: inviteRef.id,
+    link: `/clube/${clubId}`
+  });
+}
+
+// Listar denúncias de posts e comentários do clube.
+export async function getClubReports(clubId) {
+  const [postReportsSnap, commentReportsSnap] = await Promise.all([
+    getDocs(query(collection(db, "postReports"), where("clubId", "==", clubId))),
+    getDocs(query(collection(db, "commentReports"), where("clubId", "==", clubId)))
+  ]);
+
+  const postReports = postReportsSnap.docs.map((d) => ({
+    id: d.id,
+    targetType: "post",
+    ...d.data()
+  }));
+
+  const commentReports = commentReportsSnap.docs.map((d) => ({
+    id: d.id,
+    targetType: "comment",
+    ...d.data()
+  }));
+
+  return [...postReports, ...commentReports];
+}
+
+// Excluir post ou comentário denunciado e marcar denúncia como resolvida.
+export async function deleteReportedContentAndResolve(clubId, report) {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error("Você precisa estar conectado.");
+
+  const clubData = (await getDoc(doc(db, "clubs", clubId))).data();
+  const admin = await isClubAdmin(clubId, clubData, currentUser.uid);
+  if (!admin) throw new Error("Somente administradores podem moderar denúncias.");
+
+  if (report.targetType === "post" && report.postId) {
+    await deleteDoc(doc(db, "posts", report.postId));
+    await updateDoc(doc(db, "postReports", report.id), {
+      status: "resolved",
+      resolvedAt: serverTimestamp()
+    });
+  } else if (report.targetType === "comment" && report.commentId) {
+    await deleteDoc(doc(db, "comments", report.commentId));
+    await updateDoc(doc(db, "commentReports", report.id), {
+      status: "resolved",
+      resolvedAt: serverTimestamp()
+    });
+  }
+}
+
+export async function dismissClubReport(report) {
+  const colName = report.targetType === "comment" ? "commentReports" : "postReports";
+  await updateDoc(doc(db, colName, report.id), {
+    status: "dismissed",
+    resolvedAt: serverTimestamp()
+  });
 }

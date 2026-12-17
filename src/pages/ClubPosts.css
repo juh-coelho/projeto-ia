@@ -1420,3 +1420,97 @@
   color: var(--ec-text);
   border: 1px solid var(--ec-border);
 }
+
+/* Foto do clube ao lado do título + hover para admin */
+.editorial-club-hero-row {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-top: 6px;
+}
+
+.club-avatar-hover-wrap {
+  position: relative;
+  width: 116px;
+  height: 116px;
+  flex-shrink: 0;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.club-avatar-hover-wrap > * {
+  width: 100%;
+  height: 100%;
+}
+
+.club-avatar-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 24, 22, 0.72);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.club-avatar-hover-wrap.is-editable:hover .club-avatar-overlay,
+.club-avatar-hover-wrap.is-editable:focus-within .club-avatar-overlay {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.club-avatar-overlay-btn {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.14);
+  color: #faf8f5;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.club-avatar-overlay-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.club-avatar-overlay-btn.is-danger:hover:not(:disabled) {
+  background: rgba(158, 90, 64, 0.92);
+  border-color: transparent;
+}
+
+.club-avatar-overlay-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.editorial-club-hero-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.club-photo-feedback {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--ec-accent);
+  font-weight: 500;
+}
+
+@media (max-width: 640px) {
+  .editorial-club-hero-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .club-avatar-hover-wrap {
+    width: 96px;
+    height: 96px;
+  }
+}
