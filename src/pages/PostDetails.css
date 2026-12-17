@@ -460,3 +460,103 @@
     min-width: 165px;
   }
 }
+
+/* TAGS NO POST ABERTO */
+
+.post-details-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.post-details-tags span {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--ec-surface-subtle, #f4f1ec);
+  border: 1px solid var(--ec-border, #e5dfd5);
+  color: var(--ec-text-muted, #5c544b);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* CABEÇALHO E AÇÕES DOS COMENTÁRIOS (RESPONDER / EXCLUIR LADO A LADO) */
+
+.post-details-comment-header > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.post-details-comment-header > div:last-child {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.post-details-comment-header > div:last-child button {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--ec-text-muted, #5c544b);
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.post-details-comment-header > div:last-child button:hover {
+  background: var(--ec-surface-subtle, #f4f1ec);
+  color: var(--ec-text, #222);
+}
+
+/* Apenas o último botão (Excluir) fica vermelho */
+.post-details-comment-header > div:last-child button:last-child {
+  color: #a22;
+}
+
+.post-details-comment-header > div:last-child button:last-child:hover {
+  background: rgba(170, 34, 34, 0.08);
+}
+
+/* Se houver apenas 1 botão e for Responder (ex.: usuário não é autor), mantém neutro */
+.post-details-comment-header > div:last-child button:only-child {
+  color: var(--ec-text-muted, #5c544b);
+}
+
+/* CONTADOR DE COMENTÁRIOS (CARD DO CLUBE E POST ABERTO) */
+
+.post-comment-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ec-text-muted, #6b635b);
+  text-decoration: none;
+  padding: 5px 10px;
+  border-radius: 999px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.post-comment-count:hover {
+  background: var(--ec-surface-subtle, #f4f1ec);
+  color: var(--ec-text, #222);
+  text-decoration: none;
+}
+
+/* REMOVE O SUBLINHADO PADRÃO DOS NOMES DE AUTOR */
+
+.author-profile-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.author-profile-link:hover {
+  text-decoration: underline;
+}

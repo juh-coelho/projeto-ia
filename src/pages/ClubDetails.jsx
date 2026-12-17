@@ -28,6 +28,7 @@ import ClubAvatar from "../components/ClubAvatar";
 import {
   getClubPosts,
   getAllClubPosts,
+  getPostComments,
   deleteClubPost,
   togglePinPost,
   toggleFeaturePost,
@@ -38,6 +39,7 @@ import "./ClubPosts.css";
 
 import PostOptionsMenu from "../components/PostOptionsMenu";
 import FormattedContent from "../components/FormattedContent";
+import LikeButton from "../components/LikeButton";
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
@@ -193,7 +195,7 @@ function ClubDetails({ user }) {
   const [hasPendingRequest, setHasPendingRequest] = useState(false);
 
   const [posts, setPosts] = useState([]);
-  const [, setLikedPostIds] = useState(() => new Set());
+  const [likedPostIds, setLikedPostIds] = useState(() => new Set());
   const [cycles, setCycles] = useState([]);
 
   const [selectedAreaType, setSelectedAreaType] = useState("general");
@@ -263,6 +265,35 @@ function ClubDetails({ user }) {
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
+ async function attachCommentCounts(postsList) {
+  if (!Array.isArray(postsList) || postsList.length === 0) return [];
+  try {
+    return await Promise.all(
+      postsList.map(async (post) => {
+        try {
+          const postComments = await getPostComments(post.id, clubId);
+          const realCount = Array.isArray(postComments) ? postComments.length : 0;
+          return {
+            ...post,
+            commentsCount: Math.max(realCount, Number(post.commentsCount) || 0)
+          };
+        } catch {
+          return {
+            ...post,
+            commentsCount: Number(post.commentsCount) || 0
+          };
+        }
+      })
+    );
+  } catch (error) {
+    console.error("Erro ao contar comentários do clube:", error);
+    return postsList.map((post) => ({
+      ...post,
+      commentsCount: Number(post.commentsCount) || 0
+    }));
+  }
+}
+
   async function syncLikedPosts(postsList) {
     if (
       user?.uid &&
@@ -282,10 +313,11 @@ function ClubDetails({ user }) {
 
   async function loadPosts(areaType, cycleId = null, searchAllClub = false) {
     try {
-      const postsList =
+      const rawPosts =
         searchAllClub && typeof getAllClubPosts === "function"
           ? await getAllClubPosts(clubId)
           : await getClubPosts(clubId, areaType, cycleId);
+      const postsList = await attachCommentCounts(rawPosts);
       setPosts(postsList);
       await syncLikedPosts(postsList);
     } catch (error) {
@@ -450,14 +482,17 @@ function ClubDetails({ user }) {
       }
 
       const currentTopQuery = (searchParams.get("q") || "").trim();
-      const postsList =
+      const rawPosts =
         currentTopQuery && typeof getAllClubPosts === "function"
           ? await getAllClubPosts(clubId)
           : await getClubPosts(clubId, areaType, cycleId);
+      const postsList = await attachCommentCounts(rawPosts);
       setPosts(postsList);
+      await syncLikedPosts(postsList);
     } catch (error) {
       console.error("Erro ao carregar conteúdo interno do clube:", error);
       setPosts([]);
+      setLikedPostIds(new Set());
     } finally {
       setLoading(false);
     }
@@ -1794,6 +1829,8 @@ function ClubDetails({ user }) {
                           ? cycleTitleById.get(post.cycleId) || "Ciclo"
                           : "# Geral";
 
+                      const commentsCount = Number(post.commentsCount) || 0;
+
                       return (
                         <article className="club-post-card" key={post.id}>
                           <div className="post-card-top">
@@ -1914,13 +1951,50 @@ function ClubDetails({ user }) {
                                 ))}
                               </div>
                             )}
-
-                            <small className="post-open-label">
-                              {hasPostSpoiler
-                                ? "Publicação com spoiler — abrir para ver aviso →"
-                                : "Abrir publicação →"}
-                            </small>
                           </Link>
+
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "12px",
+                              marginTop: "10px"
+                            }}
+                          >
+                            <LikeButton
+                              postId={post.id}
+                              clubId={clubId}
+                              user={user}
+                              initialLiked={likedPostIds.has(post.id)}
+                              initialCount={post.likesCount || 0}
+                              onChange={({ liked, likesCount }) => {
+                                setLikedPostIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (liked) next.add(post.id);
+                                  else next.delete(post.id);
+                                  return next;
+                                });
+                                setPosts((prev) =>
+                                  prev.map((item) =>
+                                    item.id === post.id
+                                      ? { ...item, likesCount }
+                                      : item
+                                  )
+                                );
+                              }}
+                            />
+
+                            <Link
+                              to={`/clube/${clubId}/post/${post.id}`}
+                              className="post-comment-count"
+                            >
+                              💬 {commentsCount}{" "}
+                              {commentsCount === 1
+                                ? "comentário"
+                                : "comentários"}
+                            </Link>
+                          </div>
                         </article>
                       );
                     })}

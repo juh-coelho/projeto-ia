@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import {
@@ -13,7 +13,8 @@ import {
   deletePostComment,
   deleteClubPost,
   togglePinPost,
-  hasUserLikedPost
+  hasUserLikedPost,
+  getUserLikedPostIds
 } from "../services/postService";
 
 import FormattedContent from "../components/FormattedContent";
@@ -24,12 +25,27 @@ import LikeButton from "../components/LikeButton";
 import "./PostDetails.css";
 
 function formatDateTime(timestamp) {
-  if (!timestamp?.toDate) return "Agora mesmo";
-
-  return timestamp.toDate().toLocaleString("pt-BR", {
-    dateStyle: "short",
-    timeStyle: "short"
-  });
+  if (!timestamp) return "Agora mesmo";
+  if (typeof timestamp.toDate === "function") {
+    return timestamp.toDate().toLocaleString("pt-BR", {
+      dateStyle: "short",
+      timeStyle: "short"
+    });
+  }
+  if (timestamp instanceof Date) {
+    return timestamp.toLocaleString("pt-BR", {
+      dateStyle: "short",
+      timeStyle: "short"
+    });
+  }
+  const parsed = new Date(timestamp);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toLocaleString("pt-BR", {
+      dateStyle: "short",
+      timeStyle: "short"
+    });
+  }
+  return "Agora mesmo";
 }
 
 function CommentSpoilerBody({ comment }) {
@@ -91,6 +107,13 @@ function PostDetails({ user }) {
   const [commentContent, setCommentContent] = useState("");
   const [commentHasSpoiler, setCommentHasSpoiler] = useState(false);
   const [commentSpoilerTopic, setCommentSpoilerTopic] = useState("");
+
+  // Estado para responder a um comentário específico
+  const [replyingTo, setReplyingTo] = useState(null); // { commentId, rootParentId, authorId, authorName }
+  const [replyContent, setReplyContent] = useState("");
+  const [replyHasSpoiler, setReplyHasSpoiler] = useState(false);
+  const [replySpoilerTopic, setReplySpoilerTopic] = useState("");
+  const [replySubmitting, setReplySubmitting] = useState(false);
 
   const [spoilerBypassed, setSpoilerBypassed] = useState(false);
 
@@ -159,8 +182,23 @@ function PostDetails({ user }) {
 
   useEffect(() => {
     setSpoilerBypassed(false);
+    setReplyingTo(null);
+    setReplyContent("");
+    setReplyHasSpoiler(false);
+    setReplySpoilerTopic("");
     loadPostData();
   }, [clubId, postId, user]);
+
+  async function refreshComments() {
+    const [updatedComments, updatedPost] = await Promise.all([
+      getPostComments(postId, clubId),
+      getClubPost(postId)
+    ]);
+    setComments(updatedComments);
+    if (updatedPost) {
+      setPost(updatedPost);
+    }
+  }
 
   async function handleCreateComment(event) {
     event.preventDefault();
@@ -184,25 +222,18 @@ function PostDetails({ user }) {
     setMessage("");
 
     try {
-      await createPostComment(
-        postId,
-        clubId,
-        user,
-        commentContent,
-        {
-          hasSpoiler: commentHasSpoiler,
-          spoilerDescription: commentHasSpoiler
-            ? commentSpoilerTopic.trim()
-            : null
-        }
-      );
+      await createPostComment(postId, clubId, user, commentContent, {
+        hasSpoiler: commentHasSpoiler,
+        spoilerDescription: commentHasSpoiler
+          ? commentSpoilerTopic.trim()
+          : null
+      });
 
       setCommentContent("");
       setCommentHasSpoiler(false);
       setCommentSpoilerTopic("");
 
-      const updatedComments = await getPostComments(postId, clubId);
-      setComments(updatedComments);
+      await refreshComments();
     } catch (error) {
       console.error("Erro ao criar comentário:", error);
       setMessage(error.message || "Não foi possível enviar o comentário.");
@@ -211,14 +242,97 @@ function PostDetails({ user }) {
     }
   }
 
+  function handleOpenReply(comment, rootParentId) {
+    if (!user) {
+      setMessage("Faça login para responder a comentários.");
+      return;
+    }
+
+    if (!isMember) {
+      setMessage("Somente membros do clube podem responder a comentários.");
+      return;
+    }
+
+    const targetId = comment.id;
+    if (replyingTo?.commentId === targetId) {
+      setReplyingTo(null);
+      setReplyContent("");
+      setReplyHasSpoiler(false);
+      setReplySpoilerTopic("");
+      return;
+    }
+
+    setReplyingTo({
+      commentId: targetId,
+      rootParentId: rootParentId || comment.parentCommentId || targetId,
+      authorId: comment.authorId || null,
+      authorName: comment.authorName || "Usuário"
+    });
+    setReplyContent("");
+    setReplyHasSpoiler(false);
+    setReplySpoilerTopic("");
+    setMessage("");
+  }
+
+  async function handleCreateReply(event) {
+    event.preventDefault();
+
+    if (!replyingTo || !replyContent.trim()) return;
+
+    if (!user) {
+      setMessage("Faça login para responder.");
+      return;
+    }
+
+    if (!isMember) {
+      setMessage("Somente membros do clube podem responder.");
+      return;
+    }
+
+    if (replyHasSpoiler && !replySpoilerTopic.trim()) {
+      setMessage("Informe sobre o que é o spoiler da resposta.");
+      return;
+    }
+
+    setReplySubmitting(true);
+    setMessage("");
+
+    try {
+      await createPostComment(postId, clubId, user, replyContent, {
+        hasSpoiler: replyHasSpoiler,
+        spoilerDescription: replyHasSpoiler ? replySpoilerTopic.trim() : null,
+        parentCommentId: replyingTo.rootParentId,
+        repliedCommentId: replyingTo.commentId,
+        repliedAuthorId: replyingTo.authorId,
+        replyToAuthorName: replyingTo.authorName
+      });
+
+      setReplyingTo(null);
+      setReplyContent("");
+      setReplyHasSpoiler(false);
+      setReplySpoilerTopic("");
+
+      await refreshComments();
+    } catch (error) {
+      console.error("Erro ao enviar resposta:", error);
+      setMessage(error.message || "Não foi possível enviar a resposta.");
+    } finally {
+      setReplySubmitting(false);
+    }
+  }
+
   async function handleDeleteComment(commentId) {
     if (!window.confirm("Deseja excluir este comentário?")) return;
 
     try {
       await deletePostComment(commentId);
-
-      const updatedComments = await getPostComments(postId, clubId);
-      setComments(updatedComments);
+      if (
+        replyingTo?.commentId === commentId ||
+        replyingTo?.rootParentId === commentId
+      ) {
+        setReplyingTo(null);
+      }
+      await refreshComments();
     } catch (error) {
       console.error("Erro ao excluir comentário:", error);
       setMessage("Não foi possível excluir o comentário.");
@@ -253,6 +367,46 @@ function PostDetails({ user }) {
     }
   }
 
+  // Organiza comentários principais e respostas agrupadas sob o comentário raiz
+  const { topLevelComments, repliesByParentId } = useMemo(() => {
+    const commentMap = new Map(comments.map((c) => [c.id, c]));
+    const roots = [];
+    const groupedReplies = new Map();
+
+    function resolveRootId(comment) {
+      let currentParentId = comment.parentCommentId || comment.replyToCommentId;
+      const visited = new Set([comment.id]);
+
+      while (currentParentId && !visited.has(currentParentId)) {
+        visited.add(currentParentId);
+        const parent = commentMap.get(currentParentId);
+        if (!parent) {
+          return currentParentId;
+        }
+        const nextParent = parent.parentCommentId || parent.replyToCommentId;
+        if (!nextParent) {
+          return parent.id;
+        }
+        currentParentId = nextParent;
+      }
+
+      return null;
+    }
+
+    for (const comment of comments) {
+      const rootId = resolveRootId(comment);
+      if (!rootId) {
+        roots.push(comment);
+      } else {
+        const list = groupedReplies.get(rootId) || [];
+        list.push(comment);
+        groupedReplies.set(rootId, list);
+      }
+    }
+
+    return { topLevelComments: roots, repliesByParentId: groupedReplies };
+  }, [comments]);
+
   if (loading) {
     return (
       <main className="post-details-page">
@@ -278,6 +432,93 @@ function PostDetails({ user }) {
 
   const showSpoilerModal =
     Boolean(post.hasSpoiler) && !isPostAuthor && !spoilerBypassed;
+
+  const totalCommentsCount = Math.max(
+    comments.length,
+    Number(post.commentsCount) || 0
+  );
+
+  function renderReplyForm(rootParentId) {
+    if (!replyingTo || replyingTo.rootParentId !== rootParentId) {
+      return null;
+    }
+
+    return (
+      <form
+        className="post-details-comment-form post-reply-form"
+        onSubmit={handleCreateReply}
+        style={{ marginTop: "10px", marginLeft: "16px" }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: "6px",
+            fontSize: "0.85rem"
+          }}
+        >
+          <span>
+            Respondendo a <strong>{replyingTo.authorName}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setReplyingTo(null);
+              setReplyContent("");
+              setReplyHasSpoiler(false);
+              setReplySpoilerTopic("");
+            }}
+            style={{ background: "none", border: "none", cursor: "pointer" }}
+          >
+            Cancelar
+          </button>
+        </div>
+
+        <textarea
+          value={replyContent}
+          onChange={(event) => setReplyContent(event.target.value)}
+          placeholder={`Escreva uma resposta para ${replyingTo.authorName}...`}
+          rows={2}
+          required
+        />
+
+        <div className="comment-spoiler-box">
+          <label className="comment-spoiler-checkbox">
+            <input
+              type="checkbox"
+              checked={replyHasSpoiler}
+              onChange={(event) => {
+                setReplyHasSpoiler(event.target.checked);
+                if (!event.target.checked) {
+                  setReplySpoilerTopic("");
+                }
+              }}
+            />
+            <span>Esta resposta contém spoiler</span>
+          </label>
+
+          {replyHasSpoiler && (
+            <input
+              type="text"
+              className="comment-spoiler-input"
+              value={replySpoilerTopic}
+              onChange={(event) => setReplySpoilerTopic(event.target.value)}
+              placeholder="Sobre o que é o spoiler?"
+              required
+            />
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={replySubmitting || !replyContent.trim()}
+        >
+          {replySubmitting ? "Enviando resposta..." : "Responder"}
+        </button>
+      </form>
+    );
+  }
 
   return (
     <main className="post-details-page">
@@ -397,7 +638,14 @@ function PostDetails({ user }) {
           </div>
         )}
 
-        <div style={{ marginTop: "16px", display: "flex", alignItems: "center", gap: "12px" }}>
+        <div
+          style={{
+            marginTop: "16px",
+            display: "flex",
+            alignItems: "center",
+            gap: "14px"
+          }}
+        >
           <LikeButton
             postId={post.id}
             clubId={clubId}
@@ -409,11 +657,16 @@ function PostDetails({ user }) {
               setPost((prev) => (prev ? { ...prev, likesCount } : prev));
             }}
           />
+
+          <span style={{ fontSize: "0.9rem", color: "var(--ec-text-muted)" }}>
+            💬 {totalCommentsCount}{" "}
+            {totalCommentsCount === 1 ? "comentário" : "comentários"}
+          </span>
         </div>
       </article>
 
       <section className="post-comments-section">
-        <h2>Comentários ({comments.length})</h2>
+        <h2>Comentários ({totalCommentsCount})</h2>
 
         {isMember ? (
           <form
@@ -472,51 +725,152 @@ function PostDetails({ user }) {
           </p>
         )}
 
-        {comments.length === 0 ? (
+        {topLevelComments.length === 0 ? (
           <p className="post-comments-empty">
             Ainda não há comentários. Que tal começar a conversa?
           </p>
         ) : (
           <div className="post-details-comments">
-            {comments.map((comment) => {
+            {topLevelComments.map((comment) => {
               const canDeleteComment =
-                user &&
-                (user.uid === comment.authorId || isAdmin);
+                user && (user.uid === comment.authorId || isAdmin);
+              const replies = repliesByParentId.get(comment.id) || [];
 
               return (
-                <article className="post-details-comment" key={comment.id}>
-                  <div className="post-details-comment-header">
-                    <div>
-                      {comment.authorId ? (
-                        <Link to={`/usuario/${comment.authorId}`} className="author-profile-link">
+                <div key={comment.id} className="post-comment-thread">
+                  <article
+                    id={`comment-${comment.id}`}
+                    className="post-details-comment"
+                  >
+                    <div className="post-details-comment-header">
+                      <div>
+                        {comment.authorId ? (
+                          <Link
+                            to={`/usuario/${comment.authorId}`}
+                            className="author-profile-link"
+                          >
+                            <strong>{comment.authorName || "Usuário"}</strong>
+                          </Link>
+                        ) : (
                           <strong>{comment.authorName || "Usuário"}</strong>
-                        </Link>
-                      ) : (
-                        <strong>{comment.authorName || "Usuário"}</strong>
-                      )}
-                      <small>{formatDateTime(comment.createdAt)}</small>
+                        )}
+                        <small>{formatDateTime(comment.createdAt)}</small>
+                      </div>
+
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        {isMember && user && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReply(comment, comment.id)}
+                          >
+                            {replyingTo?.commentId === comment.id
+                              ? "Fechar resposta"
+                              : "Responder"}
+                          </button>
+                        )}
+
+                        {canDeleteComment && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteComment(comment.id)}
+                          >
+                            Excluir
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    {canDeleteComment && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteComment(comment.id)}
-                      >
-                        Excluir
-                      </button>
-                    )}
-                  </div>
+                    <CommentSpoilerBody comment={comment} />
+                  </article>
 
-                  <CommentSpoilerBody comment={comment} />
-                </article>
+                  {replies.length > 0 && (
+                    <div
+                      className="post-comment-replies"
+                      style={{
+                        marginLeft: "20px",
+                        paddingLeft: "12px",
+                        borderLeft: "2px solid var(--ec-border, #e2dcd5)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "8px",
+                        marginTop: "8px"
+                      }}
+                    >
+                      {replies.map((reply) => {
+                        const canDeleteReply =
+                          user && (user.uid === reply.authorId || isAdmin);
+                        const mentionName =
+                          reply.replyToAuthorName || comment.authorName;
+
+                        return (
+                          <article
+                            key={reply.id}
+                            id={`comment-${reply.id}`}
+                            className="post-details-comment post-comment-reply"
+                          >
+                            <div className="post-details-comment-header">
+                              <div>
+                                {reply.authorId ? (
+                                  <Link
+                                    to={`/usuario/${reply.authorId}`}
+                                    className="author-profile-link"
+                                  >
+                                    <strong>
+                                      {reply.authorName || "Usuário"}
+                                    </strong>
+                                  </Link>
+                                ) : (
+                                  <strong>{reply.authorName || "Usuário"}</strong>
+                                )}
+                                {mentionName && (
+                                  <small style={{ marginLeft: "6px" }}>
+                                    · respondendo a{" "}
+                                    <strong>{mentionName}</strong>
+                                  </small>
+                                )}
+                                <small style={{ marginLeft: "6px" }}>
+                                  · {formatDateTime(reply.createdAt)}
+                                </small>
+                              </div>
+
+                              <div style={{ display: "flex", gap: "8px" }}>
+                                {isMember && user && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleOpenReply(reply, comment.id)
+                                    }
+                                  >
+                                    Responder
+                                  </button>
+                                )}
+
+                                {canDeleteReply && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteComment(reply.id)}
+                                  >
+                                    Excluir
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <CommentSpoilerBody comment={reply} />
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {renderReplyForm(comment.id)}
+                </div>
               );
             })}
           </div>
         )}
 
-        {message && (
-          <p className="post-details-message">{message}</p>
-        )}
+        {message && <p className="post-details-message">{message}</p>}
       </section>
     </main>
   );
