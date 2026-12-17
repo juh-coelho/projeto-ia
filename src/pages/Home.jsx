@@ -1,11 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import * as clubService from "../services/clubService";
-import {
-  searchAccessiblePosts,
-  getUserLikedPostIds,
-  getClubPosts, getAllClubPosts
-} from "../services/postService";
+import * as postService from "../services/postService";
+import { getUserLikedPostIds } from "../services/postService";
 import FormattedContent from "../components/FormattedContent";
 import LikeButton from "../components/LikeButton";
 import "./Home.css";
@@ -144,13 +141,12 @@ function Home({ user }) {
         }
 
         const targetClubs = allowedClubs.slice(0, 6);
+        const collected = [];
 
         if (
           typeof postService.getClubPosts === "function" &&
           targetClubs.length > 0
         ) {
-          const collected = [];
-
           for (const c of targetClubs) {
             try {
               const posts = await postService.getClubPosts(
@@ -175,10 +171,11 @@ function Home({ user }) {
           }
 
           collected.sort((a, b) => {
-            const da = toDateObj(a.createdAt)?.getTime() || 0;
-            const db = toDateObj(b.createdAt)?.getTime() || 0;
-            return db - da;
+            const timeA = toDateObj(a.createdAt)?.getTime() || 0;
+            const timeB = toDateObj(b.createdAt)?.getTime() || 0;
+            return timeB - timeA;
           });
+        }
 
         const q = searchQuery.trim().toLowerCase();
         const finalPosts = q
@@ -197,13 +194,12 @@ function Home({ user }) {
 
         if (
           user?.uid &&
-          Array.isArray(posts) &&
-          posts.length > 0 &&
+          finalPosts.length > 0 &&
           typeof getUserLikedPostIds === "function"
         ) {
           const likedSet = await getUserLikedPostIds(
             user.uid,
-            posts.map((p) => p.id)
+            finalPosts.map((p) => p.id)
           );
           if (active) setLikedPostIds(likedSet);
         } else if (active) {

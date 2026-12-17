@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase";
 import {
@@ -7,6 +7,7 @@ import {
   getClubMembers,
   getClubMembership,
   updateClubDetails,
+  deleteClub,
   updateClubMemberRole,
   removeClubMember,
   sendClubInvite,
@@ -28,6 +29,7 @@ function formatDate(timestamp) {
 
 function ManageClub({ user }) {
   const { clubId } = useParams();
+  const navigate = useNavigate();
 
   const [club, setClub] = useState(null);
   const [members, setMembers] = useState([]);
@@ -36,6 +38,7 @@ function ManageClub({ user }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingClub, setDeletingClub] = useState(false);
   const [activeTab, setActiveTab] = useState("info");
   const [feedback, setFeedback] = useState({ type: "", text: "" });
 
@@ -45,8 +48,15 @@ function ManageClub({ user }) {
   const [visibility, setVisibility] = useState("public");
   const [status, setStatus] = useState("active");
 
+  const [confirmPhrase, setConfirmPhrase] = useState("");
+
   const [inviteQuery, setInviteQuery] = useState("");
   const [selectedInviteUserId, setSelectedInviteUserId] = useState("");
+
+  const requiredConfirmPhrase = (club?.name || "").trim();
+  const isConfirmMatch =
+    Boolean(requiredConfirmPhrase) &&
+    confirmPhrase.trim() === requiredConfirmPhrase;
 
   async function loadManagementData() {
     setLoading(true);
@@ -72,6 +82,7 @@ function ManageClub({ user }) {
       setCategory(clubData.category || "");
       setVisibility(clubData.visibility || "public");
       setStatus(clubData.status || "active");
+      setConfirmPhrase("");
 
       if (!userIsAdmin) return;
 
@@ -142,6 +153,26 @@ function ManageClub({ user }) {
       });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleDeleteClubSubmit(event) {
+    event.preventDefault();
+    if (!isConfirmMatch || deletingClub) return;
+
+    setDeletingClub(true);
+    setFeedback({ type: "", text: "" });
+
+    try {
+      await deleteClub(clubId);
+      navigate("/explorar", { replace: true });
+    } catch (error) {
+      console.error("Erro ao excluir clube:", error);
+      setFeedback({
+        type: "error",
+        text: error.message || "Não foi possível excluir o clube."
+      });
+      setDeletingClub(false);
     }
   }
 
@@ -426,8 +457,49 @@ function ManageClub({ user }) {
               </div>
 
               <div className="cycle-form-actions">
-                <button type="submit" disabled={saving}>
+                <button type="submit" disabled={saving || deletingClub}>
                   {saving ? "Salvando..." : "Salvar alterações"}
+                </button>
+              </div>
+            </form>
+
+            <form
+              className="cycle-create-form"
+              style={{
+                marginTop: "24px",
+                borderColor: "rgba(185, 28, 28, 0.35)"
+              }}
+              onSubmit={handleDeleteClubSubmit}
+            >
+              <h3 style={{ color: "#b91c1c" }}>Excluir clube permanentemente</h3>
+              <p className="editorial-side-description">
+                Esta ação apaga o clube, suas publicações, comentários, ciclos e
+                vínculos de membros de forma permanente e não pode ser desfeita.
+              </p>
+
+              <label htmlFor="delete-club-confirm-input">
+                Para confirmar, digite exatamente{" "}
+                <strong>{requiredConfirmPhrase}</strong>
+              </label>
+              <input
+                id="delete-club-confirm-input"
+                type="text"
+                value={confirmPhrase}
+                onChange={(e) => setConfirmPhrase(e.target.value)}
+                placeholder={requiredConfirmPhrase}
+                disabled={deletingClub}
+                autoComplete="off"
+              />
+
+              <div className="cycle-form-actions">
+                <button
+                  type="submit"
+                  className="cycle-delete-button"
+                  disabled={!isConfirmMatch || deletingClub || saving}
+                >
+                  {deletingClub
+                    ? "Excluindo clube..."
+                    : "Excluir clube permanentemente"}
                 </button>
               </div>
             </form>

@@ -13,8 +13,6 @@ import {
   Timestamp
 } from "firebase/firestore";
 
-
-
 import { db, auth } from "../firebase";
 import { getPublicProfile } from "./userService";
 import { createNotification } from "./notificationService";
@@ -291,7 +289,6 @@ export async function getClubs(userId = null) {
 }
 
 // Buscar um clube específico.
-
 export async function getClubById(clubId) {
   const clubRef = doc(db, "clubs", clubId);
   const clubSnapshot = await getDoc(clubRef);
@@ -330,6 +327,7 @@ export async function getClubById(clubId) {
     creatorName
   };
 }
+
 // ----------------------------------------
 // CICLOS
 // ----------------------------------------
@@ -978,6 +976,66 @@ export async function updateClubDetails(clubId, updates = {}) {
   }
 
   await updateDoc(clubRef, payload);
+}
+
+// Excluir clube permanentemente e limpar dados vinculados.
+export async function deleteClub(clubId) {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error("Você precisa estar conectado.");
+  }
+
+  const clubRef = doc(db, "clubs", clubId);
+  const clubSnap = await getDoc(clubRef);
+  if (!clubSnap.exists()) {
+    throw new Error("Clube não encontrado.");
+  }
+
+  const clubData = clubSnap.data();
+  const admin = await isClubAdmin(clubId, clubData, currentUser.uid);
+  if (!admin) {
+    throw new Error("Somente administradores podem excluir o clube.");
+  }
+
+  const [
+    postsSnap,
+    commentsSnap,
+    likesSnap,
+    cyclesSnap,
+    areasSnap,
+    membersSnap,
+    requestsSnap,
+    invitesSnap,
+    postReportsSnap,
+    commentReportsSnap
+  ] = await Promise.all([
+    getDocs(query(collection(db, "posts"), where("clubId", "==", clubId))),
+    getDocs(query(collection(db, "comments"), where("clubId", "==", clubId))),
+    getDocs(query(collection(db, "postLikes"), where("clubId", "==", clubId))),
+    getDocs(query(collection(db, "cycles"), where("clubId", "==", clubId))),
+    getDocs(query(collection(db, "clubAreas"), where("clubId", "==", clubId))),
+    getDocs(query(collection(db, "clubMembers"), where("clubId", "==", clubId))),
+    getDocs(query(collection(db, "joinRequests"), where("clubId", "==", clubId))),
+    getDocs(query(collection(db, "clubInvites"), where("clubId", "==", clubId))),
+    getDocs(query(collection(db, "postReports"), where("clubId", "==", clubId))),
+    getDocs(query(collection(db, "commentReports"), where("clubId", "==", clubId)))
+  ]);
+
+  const docsToDelete = [
+    ...commentsSnap.docs,
+    ...likesSnap.docs,
+    ...postsSnap.docs,
+    ...cyclesSnap.docs,
+    ...areasSnap.docs,
+    ...membersSnap.docs,
+    ...requestsSnap.docs,
+    ...invitesSnap.docs,
+    ...postReportsSnap.docs,
+    ...commentReportsSnap.docs
+  ];
+
+  await Promise.all(docsToDelete.map((d) => deleteDoc(d.ref)));
+  await deleteDoc(clubRef);
 }
 
 // Promover ou rebaixar membro entre "admin" e "member".

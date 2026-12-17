@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import { useParams, Link, useSearchParams, useNavigate } from "react-router-dom";
+import { useParams, Link, useSearchParams } from "react-router-dom";
 
 import {
   getClubById,
@@ -13,8 +13,7 @@ import {
   createClubCycle,
   updateClubCycle,
   deleteClubCycle,
-  updateClubPhoto,
-  deleteClub
+  updateClubPhoto
 } from "../services/clubService";
 
 import ImageCropper from "../components/common/ImageCropper";
@@ -39,7 +38,6 @@ import "./ClubPosts.css";
 
 import PostOptionsMenu from "../components/PostOptionsMenu";
 import FormattedContent from "../components/FormattedContent";
-import LikeButton from "../components/LikeButton";
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
@@ -187,7 +185,6 @@ function getCycleTimelineInfo(activeCycle, upcomingCycles = []) {
 function ClubDetails({ user }) {
   const { clubId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
 
   const [club, setClub] = useState(null);
   const [members, setMembers] = useState([]);
@@ -196,7 +193,7 @@ function ClubDetails({ user }) {
   const [hasPendingRequest, setHasPendingRequest] = useState(false);
 
   const [posts, setPosts] = useState([]);
-  const [likedPostIds, setLikedPostIds] = useState(() => new Set());
+  const [, setLikedPostIds] = useState(() => new Set());
   const [cycles, setCycles] = useState([]);
 
   const [selectedAreaType, setSelectedAreaType] = useState("general");
@@ -558,28 +555,6 @@ function ClubDetails({ user }) {
       console.error(error);
       setMessage(error.message || "Não foi possível sair do clube.");
     } finally {
-      setActionLoading(false);
-    }
-  }
-
-  async function handleDeleteClub() {
-    if (!isAdmin || !club) return;
-
-    const confirmed = window.confirm(
-      `Tem certeza de que deseja excluir permanentemente o clube "${club.name}"? Todas as publicações, comentários, ciclos e membros serão removidos. Esta ação não pode ser desfeita.`
-    );
-
-    if (!confirmed) return;
-
-    setActionLoading(true);
-    setMessage("");
-
-    try {
-      await deleteClub(clubId);
-      navigate("/explorar", { replace: true });
-    } catch (error) {
-      console.error("Erro ao excluir clube:", error);
-      setMessage(error.message || "Não foi possível excluir o clube.");
       setActionLoading(false);
     }
   }
@@ -1108,18 +1083,6 @@ function ClubDetails({ user }) {
                 >
                   Solicitações de entrada
                 </Link>
-              )}
-
-              {isAdmin && (
-                <button
-                  type="button"
-                  className="editorial-btn-ghost"
-                  onClick={handleDeleteClub}
-                  disabled={actionLoading}
-                  style={{ color: "#b91c1c" }}
-                >
-                  {actionLoading ? "Excluindo..." : "Excluir clube"}
-                </button>
               )}
             </div>
           </div>
