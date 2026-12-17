@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useNotify } from "../context/NotifyContext";
 import { getClubs } from "../services/clubService";
 import ClubAvatar from "../components/ClubAvatar";
 import "./ExploreClubs.css";
@@ -17,6 +18,7 @@ function formatDate(timestamp) {
 
 function ExploreClubs({ user }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const notify = useNotify();
 
   const [clubs, setClubs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -54,6 +56,11 @@ function ExploreClubs({ user }) {
         }
       } catch (error) {
         console.error("Erro ao buscar clubes:", error);
+        if (active) {
+          notify.error(
+            error?.message || "Não foi possível carregar os clubes."
+          );
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -64,7 +71,7 @@ function ExploreClubs({ user }) {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, notify]);
 
   function handleSearchChange(value) {
     setLocalSearch(value);
@@ -326,9 +333,8 @@ function ExploreClubs({ user }) {
                 </span>
               </div>
 
-            
               <div className="club-card-header">
-                 <ClubAvatar name={club.name} photoURL={club.photoURL} />
+                <ClubAvatar name={club.name} photoURL={club.photoURL} />
                 <h2>{club.name}</h2>
               </div>
 

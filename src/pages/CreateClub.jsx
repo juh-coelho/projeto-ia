@@ -1,33 +1,35 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useNotify } from "../context/NotifyContext";
 import { createClub } from "../services/clubService";
 import {
   prepareClubImage,
   ACCEPTED_IMAGE_TYPES
 } from "../utils/imageUtils";
-
-
 import ClubAvatar from "../components/ClubAvatar";
-import { useNavigate } from "react-router-dom";
-  import "./CreateClub.css";
+import "./CreateClub.css";
+
 function CreateClub({ user }) {
   const navigate = useNavigate();
+  const notify = useNotify();
+
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("Jogos");
   const [visibility, setVisibility] = useState("public");
   const [format, setFormat] = useState("forum");
-
   const [photoURL, setPhotoURL] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
   async function handlePhoto(event) {
     const input = event.target;
-    const file = input.files[0];
+    const file = input.files?.[0];
     if (!file) return;
 
     try {
       setPhotoURL(await prepareClubImage(file));
     } catch (error) {
-      alert(error.message);
+      notify.error(error?.message || "Não foi possível processar a imagem.");
     } finally {
       input.value = "";
     }
@@ -35,18 +37,22 @@ function CreateClub({ user }) {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (submitting) return;
 
+    setSubmitting(true);
     try {
-    const createdClub =  await createClub(
+      const createdClub = await createClub(
         { name, description, category, visibility, format, photoURL },
         user
       );
 
+      notify.success("Clube criado com sucesso!");
       navigate(`/clube/${createdClub?.id || createdClub}`);
-      alert("Clube criado com sucesso!");
     } catch (error) {
       console.error(error);
-      alert("Não foi possível criar o clube.");
+      notify.error(error?.message || "Não foi possível criar o clube.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -108,7 +114,9 @@ function CreateClub({ user }) {
           <option value="cycles">Por ciclos</option>
         </select>
 
-        <button type="submit">Criar clube</button>
+        <button type="submit" disabled={submitting}>
+          {submitting ? "Criando..." : "Criar clube"}
+        </button>
       </form>
     </main>
   );

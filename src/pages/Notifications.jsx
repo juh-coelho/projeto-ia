@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useNotify } from "../context/NotifyContext";
 import {
   NOTIFICATION_CATEGORIES,
   isClubInviteNotification,
@@ -55,6 +56,8 @@ function isSharedPostNotification(item) {
 }
 
 function Notifications({ user }) {
+  const notify = useNotify();
+
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all"); // all | unread | read
@@ -64,7 +67,6 @@ function Notifications({ user }) {
   const [respondedInvites, setRespondedInvites] = useState({});
   const [busyId, setBusyId] = useState(null);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [feedback, setFeedback] = useState({ type: "", text: "" });
   const [confirmModal, setConfirmModal] = useState(null);
 
   useEffect(() => {
@@ -144,7 +146,6 @@ function Notifications({ user }) {
   }
 
   async function handleOpenNotification(item) {
-    setFeedback({ type: "", text: "" });
     setActiveNotificationId(item.id);
     await markSingleReadSafely(item);
   }
@@ -161,14 +162,11 @@ function Notifications({ user }) {
           await deleteNotification(id);
           setActiveNotificationId(null);
           setConfirmModal(null);
-          setFeedback({ type: "success", text: "Notificação excluída." });
+          notify.success("Notificação excluída.");
         } catch (error) {
           console.error("Erro ao excluir notificação:", error);
           setConfirmModal(null);
-          setFeedback({
-            type: "error",
-            text: "Não foi possível excluir a notificação."
-          });
+          notify.error("Não foi possível excluir a notificação.");
         } finally {
           setBulkBusy(false);
         }
@@ -179,24 +177,20 @@ function Notifications({ user }) {
   async function handleAcceptInvite(event, item) {
     event.stopPropagation();
     setBusyId(item.id);
-    setFeedback({ type: "", text: "" });
     try {
       await acceptClubInviteNotification(item, user);
       setRespondedInvites((prev) => ({ ...prev, [item.id]: "accepted" }));
-      setFeedback({
-        type: "success",
-        text: `Convite aceito. Agora você é membro do clube ${
+      notify.success(
+        `Convite aceito. Agora você é membro do clube ${
           item.clubName ? `"${item.clubName}"` : ""
         }.`
-      });
+      );
     } catch (error) {
       console.error("Erro ao aceitar convite:", error);
-      setFeedback({
-        type: "error",
-        text:
-          error?.message ||
+      notify.error(
+        error?.message ||
           "Não foi possível aceitar o convite. Verifique as permissões no Firestore."
-      });
+      );
     } finally {
       setBusyId(null);
     }
@@ -205,17 +199,15 @@ function Notifications({ user }) {
   async function handleDeclineInvite(event, item) {
     event.stopPropagation();
     setBusyId(item.id);
-    setFeedback({ type: "", text: "" });
     try {
       await declineClubInviteNotification(item);
       setRespondedInvites((prev) => ({ ...prev, [item.id]: "declined" }));
-      setFeedback({ type: "success", text: "Convite recusado." });
+      notify.success("Convite recusado.");
     } catch (error) {
       console.error("Erro ao recusar convite:", error);
-      setFeedback({
-        type: "error",
-        text: error?.message || "Não foi possível recusar o convite agora."
-      });
+      notify.error(
+        error?.message || "Não foi possível recusar o convite agora."
+      );
     } finally {
       setBusyId(null);
     }
@@ -224,19 +216,12 @@ function Notifications({ user }) {
   async function handleBulkMarkRead() {
     if (selectedIds.length === 0) return;
     setBulkBusy(true);
-    setFeedback({ type: "", text: "" });
     try {
       await markNotificationsAsRead(selectedIds);
       setSelectedIds([]);
-      setFeedback({
-        type: "success",
-        text: "Notificações selecionadas marcadas como lidas."
-      });
+      notify.success("Notificações selecionadas marcadas como lidas.");
     } catch {
-      setFeedback({
-        type: "error",
-        text: "Erro ao marcar selecionadas como lidas."
-      });
+      notify.error("Erro ao marcar selecionadas como lidas.");
     } finally {
       setBulkBusy(false);
     }
@@ -253,7 +238,6 @@ function Notifications({ user }) {
       confirmLabel: "Excluir selecionadas",
       onConfirm: async () => {
         setBulkBusy(true);
-        setFeedback({ type: "", text: "" });
         try {
           await deleteNotifications(selectedIds);
           if (activeNotificationId && selectedIds.includes(activeNotificationId)) {
@@ -261,16 +245,10 @@ function Notifications({ user }) {
           }
           setSelectedIds([]);
           setConfirmModal(null);
-          setFeedback({
-            type: "success",
-            text: "Notificações selecionadas excluídas."
-          });
+          notify.success("Notificações selecionadas excluídas.");
         } catch {
           setConfirmModal(null);
-          setFeedback({
-            type: "error",
-            text: "Erro ao excluir notificações selecionadas."
-          });
+          notify.error("Erro ao excluir notificações selecionadas.");
         } finally {
           setBulkBusy(false);
         }
@@ -383,16 +361,6 @@ function Notifications({ user }) {
           </div>
         </header>
 
-        {feedback.text && (
-          <p
-            className={`ec-notif-feedback ${
-              feedback.type === "error" ? "is-error" : ""
-            }`}
-          >
-            {feedback.text}
-          </p>
-        )}
-
         {activeNotification ? (
           <section
             className="ec-notif-detail-view"
@@ -404,7 +372,6 @@ function Notifications({ user }) {
                 className="ec-notif-back-btn"
                 onClick={() => {
                   setActiveNotificationId(null);
-                  setFeedback({ type: "", text: "" });
                 }}
               >
                 ← Voltar para notificações

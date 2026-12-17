@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useNotify } from "../context/NotifyContext";
 
 import {
   getPublicProfile,
@@ -124,6 +125,8 @@ function buildCycleProgress(cycle, club) {
 }
 
 function Profile({ user, onAvatarChange }) {
+  const notify = useNotify();
+
   const [profile, setProfile] = useState(null);
   const [userDoc, setUserDoc] = useState(null);
   const [counts, setCounts] = useState({ followers: 0, following: 0 });
@@ -135,14 +138,9 @@ function Profile({ user, onAvatarChange }) {
   const [interestsInput, setInterestsInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState({ type: "", text: "" });
 
   const [banner, setBanner] = useState(null);
   const [cropping, setCropping] = useState(null);
-  const [imageFeedback, setImageFeedback] = useState({
-    type: "",
-    text: ""
-  });
 
   const [clubs, setClubs] = useState([]);
   const [clubsLoading, setClubsLoading] = useState(true);
@@ -187,12 +185,8 @@ function Profile({ user, onAvatarChange }) {
         setInterestsInput(savedInterests.join(", "));
       } catch (error) {
         console.error("Erro ao carregar perfil:", error);
-
         if (active) {
-          setFeedback({
-            type: "error",
-            text: "Não foi possível carregar seu perfil."
-          });
+          notify.error("Não foi possível carregar seu perfil.");
         }
       } finally {
         if (active) setLoading(false);
@@ -204,7 +198,7 @@ function Profile({ user, onAvatarChange }) {
     return () => {
       active = false;
     };
-  }, [user.uid, user.displayName]);
+  }, [user.uid, user.displayName, notify]);
 
   useEffect(() => {
     let active = true;
@@ -259,13 +253,17 @@ function Profile({ user, onAvatarChange }) {
 
                 const finishedThisYear = list.filter((cycle) => {
                   if (cycle.status !== "finished") return false;
-                  const endDate = toDateObj(cycle.endAt) || toDateObj(cycle.startAt);
+                  const endDate =
+                    toDateObj(cycle.endAt) || toDateObj(cycle.startAt);
                   return endDate ? endDate.getFullYear() === currentYear : false;
                 }).length;
 
                 return { ongoing, finishedThisYear };
               } catch (err) {
-                console.error(`Erro ao carregar ciclos do clube ${club.id}:`, err);
+                console.error(
+                  `Erro ao carregar ciclos do clube ${club.id}:`,
+                  err
+                );
                 return { ongoing: [], finishedThisYear: 0 };
               }
             })
@@ -281,7 +279,10 @@ function Profile({ user, onAvatarChange }) {
         }
 
         // Publicações, comentários e atividade recente do usuário nos clubes
-        if (clubsList.length === 0 || typeof postService.getAllClubPosts !== "function") {
+        if (
+          clubsList.length === 0 ||
+          typeof postService.getAllClubPosts !== "function"
+        ) {
           if (active) {
             setPostsCreatedCount(0);
             setCommentsCreatedCount(0);
@@ -330,7 +331,9 @@ function Profile({ user, onAvatarChange }) {
                   post.id,
                   club.id
                 );
-                for (const comment of Array.isArray(postComments) ? postComments : []) {
+                for (const comment of Array.isArray(postComments)
+                  ? postComments
+                  : []) {
                   if (comment.authorId === user.uid) {
                     userCommentCount += 1;
                     events.push({
@@ -364,7 +367,9 @@ function Profile({ user, onAvatarChange }) {
       } catch (error) {
         console.error("Erro ao carregar clubes e atividades:", error);
         if (active) {
-          setClubsError("Não foi possível carregar seus clubes.");
+          const msg = "Não foi possível carregar seus clubes.";
+          setClubsError(msg);
+          notify.error(msg);
           setClubsLoading(false);
           setCyclesLoading(false);
           setActivityLoading(false);
@@ -377,7 +382,7 @@ function Profile({ user, onAvatarChange }) {
     return () => {
       active = false;
     };
-  }, [user.uid]);
+  }, [user.uid, notify]);
 
   const savedName = profile?.name || user.displayName || "Membro";
   const savedBio = profile?.bio || "";
@@ -409,7 +414,6 @@ function Profile({ user, onAvatarChange }) {
     setName(savedName);
     setBio(savedBio);
     setInterestsInput(savedInterests.join(", "));
-    setFeedback({ type: "", text: "" });
     setIsEditing((prev) => !prev);
   }
 
@@ -417,13 +421,11 @@ function Profile({ user, onAvatarChange }) {
     setName(savedName);
     setBio(savedBio);
     setInterestsInput(savedInterests.join(", "));
-    setFeedback({ type: "", text: "" });
     setIsEditing(false);
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
-    setFeedback({ type: "", text: "" });
     setSaving(true);
 
     const parsedInterests = parseInterestsInput(interestsInput);
@@ -448,17 +450,14 @@ function Profile({ user, onAvatarChange }) {
         bio: saved?.bio ?? bio.trim(),
         interests: finalInterests
       }));
-      setFeedback({ type: "success", text: "Perfil atualizado." });
+      notify.success("Perfil atualizado.");
       setIsEditing(false);
     } catch (error) {
       console.error("Erro ao atualizar perfil:", error);
-
-      setFeedback({
-        type: "error",
-        text:
-          error.message ||
+      notify.error(
+        error?.message ||
           "Não foi possível salvar as alterações. Tente novamente."
-      });
+      );
     } finally {
       setSaving(false);
     }
@@ -474,14 +473,12 @@ function Profile({ user, onAvatarChange }) {
 
     if (!file) return;
 
-    setImageFeedback({ type: "", text: "" });
-
     try {
       validateImageFile(file);
       const src = await readFileAsDataUrl(file);
       setCropping({ kind, src });
     } catch (error) {
-      setImageFeedback({ type: "error", text: error.message });
+      notify.error(error?.message || "Não foi possível carregar a imagem.");
     }
   }
 
@@ -491,50 +488,41 @@ function Profile({ user, onAvatarChange }) {
         await updateUserAvatar(dataUrl);
         setProfile((previous) => ({ ...previous, photoURL: dataUrl }));
         onAvatarChange?.(dataUrl);
-        setImageFeedback({ type: "success", text: "Foto atualizada." });
+        notify.success("Foto atualizada.");
       } else {
         await updateProfileBanner(dataUrl);
         setBanner(dataUrl);
-        setImageFeedback({ type: "success", text: "Banner atualizado." });
+        notify.success("Banner atualizado.");
       }
 
       setCropping(null);
     } catch (error) {
       console.error("Erro ao salvar imagem:", error);
+      notify.error("Não foi possível salvar a imagem. Tente novamente.");
       throw new Error("Não foi possível salvar a imagem. Tente novamente.");
     }
   }
 
   async function handleRemoveAvatar() {
-    setImageFeedback({ type: "", text: "" });
-
     try {
       await removeUserAvatar();
       setProfile((previous) => ({ ...previous, photoURL: null }));
       onAvatarChange?.(null);
-      setImageFeedback({ type: "success", text: "Foto removida." });
+      notify.success("Foto removida.");
     } catch (error) {
       console.error("Erro ao remover foto:", error);
-      setImageFeedback({
-        type: "error",
-        text: "Não foi possível remover a foto. Tente novamente."
-      });
+      notify.error("Não foi possível remover a foto. Tente novamente.");
     }
   }
 
   async function handleRemoveBanner() {
-    setImageFeedback({ type: "", text: "" });
-
     try {
       await removeProfileBanner();
       setBanner(null);
-      setImageFeedback({ type: "success", text: "Banner removido." });
+      notify.success("Banner removido.");
     } catch (error) {
       console.error("Erro ao remover banner:", error);
-      setImageFeedback({
-        type: "error",
-        text: "Não foi possível remover o banner. Tente novamente."
-      });
+      notify.error("Não foi possível remover o banner. Tente novamente.");
     }
   }
 
@@ -717,24 +705,6 @@ function Profile({ user, onAvatarChange }) {
             </div>
           </div>
 
-          {imageFeedback.text && (
-            <p
-              className={`profile-bento-feedback is-${imageFeedback.type}`}
-              role={imageFeedback.type === "error" ? "alert" : "status"}
-            >
-              {imageFeedback.text}
-            </p>
-          )}
-
-          {feedback.text && !isEditing && (
-            <p
-              className={`profile-bento-feedback is-${feedback.type}`}
-              role={feedback.type === "error" ? "alert" : "status"}
-            >
-              {feedback.text}
-            </p>
-          )}
-
           {isEditing && (
             <form className="profile-edit-drawer" onSubmit={handleSubmit}>
               <div className="profile-edit-head">
@@ -802,15 +772,6 @@ function Profile({ user, onAvatarChange }) {
                   />
                 </div>
               </div>
-
-              {feedback.text && (
-                <p
-                  className={`profile-bento-feedback is-${feedback.type}`}
-                  role={feedback.type === "error" ? "alert" : "status"}
-                >
-                  {feedback.text}
-                </p>
-              )}
 
               <div className="profile-edit-actions">
                 <button

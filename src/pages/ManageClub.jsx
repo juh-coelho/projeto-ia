@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase";
+import { useNotify } from "../context/NotifyContext";
 import {
   getClubById,
   getClubMembers,
@@ -67,6 +68,7 @@ function UserAvatar({ photoURL, name, size = 36 }) {
 function ManageClub({ user }) {
   const { clubId } = useParams();
   const navigate = useNavigate();
+  const notify = useNotify();
 
   const [club, setClub] = useState(null);
   const [members, setMembers] = useState([]);
@@ -77,7 +79,6 @@ function ManageClub({ user }) {
   const [saving, setSaving] = useState(false);
   const [deletingClub, setDeletingClub] = useState(false);
   const [activeTab, setActiveTab] = useState("info");
-  const [feedback, setFeedback] = useState({ type: "", text: "" });
   const [confirmModal, setConfirmModal] = useState(null);
 
   const [name, setName] = useState("");
@@ -98,7 +99,6 @@ function ManageClub({ user }) {
 
   async function loadManagementData() {
     setLoading(true);
-    setFeedback({ type: "", text: "" });
 
     try {
       const clubData = await getClubById(clubId);
@@ -137,10 +137,9 @@ function ManageClub({ user }) {
       setReports(reportsList);
     } catch (error) {
       console.error("Erro ao carregar gerenciamento do clube:", error);
-      setFeedback({
-        type: "error",
-        text: "Não foi possível carregar os dados de gerenciamento."
-      });
+      notify.error(
+        "Não foi possível carregar os dados de gerenciamento."
+      );
     } finally {
       setLoading(false);
     }
@@ -181,7 +180,6 @@ function ManageClub({ user }) {
   async function handleSaveClubInfo(event) {
     event.preventDefault();
     setSaving(true);
-    setFeedback({ type: "", text: "" });
 
     try {
       await updateClubDetails(clubId, {
@@ -192,15 +190,9 @@ function ManageClub({ user }) {
         status
       });
       await loadManagementData();
-      setFeedback({
-        type: "success",
-        text: "Informações do clube atualizadas com sucesso!"
-      });
+      notify.success("Informações do clube atualizadas com sucesso!");
     } catch (error) {
-      setFeedback({
-        type: "error",
-        text: error.message || "Erro ao salvar alterações do clube."
-      });
+      notify.error(error?.message || "Erro ao salvar alterações do clube.");
     } finally {
       setSaving(false);
     }
@@ -211,17 +203,14 @@ function ManageClub({ user }) {
     if (!isConfirmMatch || deletingClub) return;
 
     setDeletingClub(true);
-    setFeedback({ type: "", text: "" });
 
     try {
       await deleteClub(clubId);
+      notify.success("Clube excluído permanentemente.");
       navigate("/explorar", { replace: true });
     } catch (error) {
       console.error("Erro ao excluir clube:", error);
-      setFeedback({
-        type: "error",
-        text: error.message || "Não foi possível excluir o clube."
-      });
+      notify.error(error?.message || "Não foi possível excluir o clube.");
       setDeletingClub(false);
     }
   }
@@ -229,22 +218,17 @@ function ManageClub({ user }) {
   async function handleToggleRole(member) {
     const nextRole = member.role === "admin" ? "member" : "admin";
     setSaving(true);
-    setFeedback({ type: "", text: "" });
 
     try {
       await updateClubMemberRole(clubId, member.userId, nextRole);
       await loadManagementData();
-      setFeedback({
-        type: "success",
-        text: `${member.name} agora é ${
+      notify.success(
+        `${member.name} agora é ${
           nextRole === "admin" ? "Administrador" : "Membro"
         }.`
-      });
+      );
     } catch (error) {
-      setFeedback({
-        type: "error",
-        text: error.message || "Não foi possível alterar o cargo."
-      });
+      notify.error(error?.message || "Não foi possível alterar o cargo.");
     } finally {
       setSaving(false);
     }
@@ -258,19 +242,12 @@ function ManageClub({ user }) {
       confirmLabel: "Expulsar",
       onConfirm: async () => {
         setSaving(true);
-        setFeedback({ type: "", text: "" });
         try {
           await removeClubMember(clubId, member.userId);
           await loadManagementData();
-          setFeedback({
-            type: "success",
-            text: `${member.name} foi removido do clube.`
-          });
+          notify.success(`${member.name} foi removido do clube.`);
         } catch (error) {
-          setFeedback({
-            type: "error",
-            text: error.message || "Não foi possível remover o membro."
-          });
+          notify.error(error?.message || "Não foi possível remover o membro.");
         } finally {
           setSaving(false);
           setConfirmModal(null);
@@ -284,22 +261,15 @@ function ManageClub({ user }) {
     if (!selectedInviteUserId) return;
 
     setSaving(true);
-    setFeedback({ type: "", text: "" });
 
     try {
       await sendClubInvite(clubId, selectedInviteUserId);
       setSelectedInviteUserId("");
       setInviteQuery("");
-      setFeedback({
-        type: "success",
-        text: "Convite e notificação enviados com sucesso!"
-      });
+      notify.success("Convite e notificação enviados com sucesso!");
     } catch (error) {
       console.error("ERRO NO handleSendInvite:", error);
-      setFeedback({
-        type: "error",
-        text: error.message || "Não foi possível enviar o convite."
-      });
+      notify.error(error?.message || "Não foi possível enviar o convite.");
     } finally {
       setSaving(false);
     }
@@ -314,19 +284,14 @@ function ManageClub({ user }) {
       confirmLabel: "Excluir conteúdo",
       onConfirm: async () => {
         setSaving(true);
-        setFeedback({ type: "", text: "" });
         try {
           await deleteReportedContentAndResolve(clubId, report);
           await loadManagementData();
-          setFeedback({
-            type: "success",
-            text: "Conteúdo excluído e denúncia resolvida."
-          });
+          notify.success("Conteúdo excluído e denúncia resolvida.");
         } catch (error) {
-          setFeedback({
-            type: "error",
-            text: error.message || "Erro ao excluir conteúdo denunciado."
-          });
+          notify.error(
+            error?.message || "Erro ao excluir conteúdo denunciado."
+          );
         } finally {
           setSaving(false);
           setConfirmModal(null);
@@ -337,20 +302,13 @@ function ManageClub({ user }) {
 
   async function handleDismissReport(report) {
     setSaving(true);
-    setFeedback({ type: "", text: "" });
 
     try {
       await dismissClubReport(report);
       await loadManagementData();
-      setFeedback({
-        type: "success",
-        text: "Denúncia dispensada."
-      });
+      notify.success("Denúncia dispensada.");
     } catch (error) {
-      setFeedback({
-        type: "error",
-        text: error.message || "Erro ao dispensar denúncia."
-      });
+      notify.error(error?.message || "Erro ao dispensar denúncia.");
     } finally {
       setSaving(false);
     }
@@ -365,19 +323,12 @@ function ManageClub({ user }) {
       confirmLabel: "Excluir registro",
       onConfirm: async () => {
         setSaving(true);
-        setFeedback({ type: "", text: "" });
         try {
           await deleteClubReport(report);
           await loadManagementData();
-          setFeedback({
-            type: "success",
-            text: "Registro de denúncia excluído."
-          });
+          notify.success("Registro de denúncia excluído.");
         } catch (error) {
-          setFeedback({
-            type: "error",
-            text: error.message || "Não foi possível excluir a denúncia."
-          });
+          notify.error(error?.message || "Não foi possível excluir a denúncia.");
         } finally {
           setSaving(false);
           setConfirmModal(null);
@@ -479,8 +430,6 @@ function ManageClub({ user }) {
             </button>
           </div>
         </nav>
-
-        {feedback.text && <p className="club-message">{feedback.text}</p>}
 
         {activeTab === "info" && (
           <section className="cycle-management">

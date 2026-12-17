@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useParams, Link, useSearchParams } from "react-router-dom";
+import { useNotify } from "../context/NotifyContext";
 
 import {
   getClubById,
@@ -188,6 +189,7 @@ function getCycleTimelineInfo(activeCycle, upcomingCycles = []) {
 function ClubDetails({ user }) {
   const { clubId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const notify = useNotify();
 
   const [confirmModal, setConfirmModal] = useState(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
@@ -214,9 +216,7 @@ function ClubDetails({ user }) {
 
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
-  const [message, setMessage] = useState("");
   const [cropSrc, setCropSrc] = useState(null);
-  const [photoMessage, setPhotoMessage] = useState("");
 
   // Formulário de criação de ciclo
   const [showCreateCycleForm, setShowCreateCycleForm] = useState(false);
@@ -341,13 +341,12 @@ function ClubDetails({ user }) {
       console.error("Erro ao carregar publicações:", error);
       setPosts([]);
       setLikedPostIds(new Set());
-      setMessage("Não foi possível carregar as publicações.");
+      notify.error("Não foi possível carregar as publicações.");
     }
   }
 
   async function loadClubData(preferredArea = null) {
     setLoading(true);
-    setMessage("");
 
     // 1. Busca os dados públicos do clube isoladamente
     let clubData = null;
@@ -539,7 +538,6 @@ function ClubDetails({ user }) {
     setOpenDropdown(null);
     setPostFilter("all");
     setTabSearch("");
-    setMessage("");
 
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set("area", areaType);
@@ -555,26 +553,25 @@ function ClubDetails({ user }) {
 
   async function handleJoin() {
     if (!user) {
-      setMessage("Inicie sessão para solicitar entrada neste clube.");
+      notify.warning("Inicie sessão para solicitar entrada neste clube.");
       return;
     }
 
     setActionLoading(true);
-    setMessage("");
 
     try {
       if (club.visibility === "public") {
         await joinPublicClub(clubId, user);
-        setMessage("Você entrou no clube!");
+        notify.success("Você entrou no clube!");
         await loadClubData();
       } else {
         await requestToJoinClub(clubId, user);
         setHasPendingRequest(true);
-        setMessage("Seu pedido de entrada foi enviado!");
+        notify.success("Seu pedido de entrada foi enviado!");
       }
     } catch (error) {
       console.error(error);
-      setMessage(error.message || "Não foi possível concluir a ação.");
+      notify.error(error.message || "Não foi possível concluir a ação.");
     } finally {
       setActionLoading(false);
     }
@@ -588,9 +585,14 @@ function ClubDetails({ user }) {
         selectedCycleId,
         Boolean(globalClubQuery)
       );
+      notify.success(
+        post.isFeatured
+          ? "Destaque removido da publicação."
+          : "Publicação destacada!"
+      );
     } catch (error) {
       console.error("Erro ao destacar publicação:", error);
-      setMessage("Não foi possível atualizar o destaque.");
+      notify.error("Não foi possível atualizar o destaque.");
     }
   }
 
@@ -598,15 +600,14 @@ function ClubDetails({ user }) {
     if (!user) return;
 
     setActionLoading(true);
-    setMessage("");
 
     try {
       await leaveClub(clubId, user);
-      setMessage("Você saiu do clube.");
+      notify.info("Você saiu do clube.");
       await loadClubData();
     } catch (error) {
       console.error(error);
-      setMessage(error.message || "Não foi possível sair do clube.");
+      notify.error(error.message || "Não foi possível sair do clube.");
     } finally {
       setActionLoading(false);
     }
@@ -617,13 +618,11 @@ function ClubDetails({ user }) {
     event.target.value = "";
     if (!file) return;
 
-    setPhotoMessage("");
-
     try {
       validateImageFile(file);
       setCropSrc(await readFileAsDataUrl(file));
     } catch (error) {
-      setPhotoMessage(error.message);
+      notify.error(error.message || "Imagem inválida.");
     }
   }
 
@@ -631,24 +630,23 @@ function ClubDetails({ user }) {
     try {
       await updateClubPhoto(clubId, dataUrl);
       setClub((current) => ({ ...current, photoURL: dataUrl }));
-      setPhotoMessage("Foto do clube atualizada.");
+      notify.success("Foto do clube atualizada.");
       setCropSrc(null);
     } catch (error) {
       console.error("Erro ao salvar foto:", error);
+      notify.error("Não foi possível salvar a imagem. Tente novamente.");
       throw new Error("Não foi possível salvar a imagem. Tente novamente.");
     }
   }
 
   async function handleRemovePhoto() {
-    setPhotoMessage("");
-
     try {
       await updateClubPhoto(clubId, null);
       setClub((current) => ({ ...current, photoURL: null }));
-      setPhotoMessage("Foto do clube removida.");
+      notify.info("Foto do clube removida.");
     } catch (error) {
       console.error("Erro ao remover foto:", error);
-      setPhotoMessage("Não foi possível remover a foto.");
+      notify.error("Não foi possível remover a foto.");
     }
   }
 
@@ -669,9 +667,10 @@ function ClubDetails({ user }) {
             Boolean(globalClubQuery)
           );
           setConfirmModal(null);
+          notify.success("Publicação excluída.");
         } catch (error) {
           console.error("Erro ao eliminar publicação:", error);
-          setMessage("Não foi possível eliminar a publicação.");
+          notify.error("Não foi possível eliminar a publicação.");
           setConfirmModal(null);
         } finally {
           setConfirmLoading(false);
@@ -688,9 +687,14 @@ function ClubDetails({ user }) {
         selectedCycleId,
         Boolean(globalClubQuery)
       );
+      notify.success(
+        post.isPinned
+          ? "Publicação desafixada."
+          : "Publicação fixada no topo."
+      );
     } catch (error) {
       console.error("Erro ao fixar publicação:", error);
-      setMessage("Não foi possível atualizar a publicação.");
+      notify.error("Não foi possível atualizar a publicação.");
     }
   }
 
@@ -698,17 +702,18 @@ function ClubDetails({ user }) {
     event.preventDefault();
 
     if (!cycleTitle.trim() || !cycleStartAt || !cycleEndAt) {
-      setMessage("Preencha o nome e as datas do ciclo.");
+      notify.warning("Preencha o nome e as datas do ciclo.");
       return;
     }
 
     if (cycleEndAt < cycleStartAt) {
-      setMessage("A data de encerramento não pode ser anterior à de início.");
+      notify.warning(
+        "A data de encerramento não pode ser anterior à de início."
+      );
       return;
     }
 
     setActionLoading(true);
-    setMessage("");
 
     try {
       const newCycleId = await createClubCycle(clubId, {
@@ -731,10 +736,10 @@ function ClubDetails({ user }) {
         cycleId: newCycleId
       });
 
-      setMessage("Ciclo criado com sucesso!");
+      notify.success("Ciclo criado com sucesso!");
     } catch (error) {
       console.error("Erro ao criar ciclo:", error);
-      setMessage(error.message || "Não foi possível criar o ciclo.");
+      notify.error(error.message || "Não foi possível criar o ciclo.");
     } finally {
       setActionLoading(false);
     }
@@ -750,7 +755,6 @@ function ClubDetails({ user }) {
     setEditCycleCoverImageUrl(cycle.coverImageUrl || "");
     setEditCycleStartAt(formatDateInput(cycle.startAt));
     setEditCycleEndAt(formatDateInput(cycle.endAt));
-    setMessage("");
   }
 
   async function handleUpdateCycle(event) {
@@ -759,17 +763,18 @@ function ClubDetails({ user }) {
     if (!editingCycleId) return;
 
     if (!editCycleTitle.trim() || !editCycleStartAt || !editCycleEndAt) {
-      setMessage("Preencha o nome e as datas do ciclo.");
+      notify.warning("Preencha o nome e as datas do ciclo.");
       return;
     }
 
     if (editCycleEndAt < editCycleStartAt) {
-      setMessage("A data de encerramento não pode ser anterior à de início.");
+      notify.warning(
+        "A data de encerramento não pode ser anterior à de início."
+      );
       return;
     }
 
     setActionLoading(true);
-    setMessage("");
 
     try {
       await updateClubCycle(clubId, editingCycleId, {
@@ -788,10 +793,10 @@ function ClubDetails({ user }) {
         cycleId: updatedId
       });
 
-      setMessage("Ciclo atualizado com sucesso!");
+      notify.success("Ciclo atualizado com sucesso!");
     } catch (error) {
       console.error("Erro ao editar ciclo:", error);
-      setMessage(error.message || "Não foi possível atualizar o ciclo.");
+      notify.error(error.message || "Não foi possível atualizar o ciclo.");
     } finally {
       setActionLoading(false);
     }
@@ -808,7 +813,6 @@ function ClubDetails({ user }) {
       onConfirm: async () => {
         setConfirmLoading(true);
         setActionLoading(true);
-        setMessage("");
 
         try {
           await deleteClubCycle(clubId, cycle.id);
@@ -819,11 +823,11 @@ function ClubDetails({ user }) {
             cycleId: null
           });
 
-          setMessage("Ciclo excluído com sucesso.");
           setConfirmModal(null);
+          notify.success("Ciclo excluído com sucesso.");
         } catch (error) {
           console.error("Erro ao excluir ciclo:", error);
-          setMessage(error.message || "Não foi possível excluir o ciclo.");
+          notify.error(error.message || "Não foi possível excluir o ciclo.");
           setConfirmModal(null);
         } finally {
           setConfirmLoading(false);
@@ -1054,12 +1058,6 @@ function ClubDetails({ user }) {
                   )}
                 </div>
               </div>
-
-              {photoMessage && (
-                <p className="club-photo-feedback" role="status">
-                  {photoMessage}
-                </p>
-              )}
             </div>
 
             <div className="editorial-header-actions">
@@ -1084,7 +1082,6 @@ function ClubDetails({ user }) {
                     onClick={() => {
                       setEditingCycleId(null);
                       setShowCreateCycleForm(true);
-                      setMessage("");
                     }}
                   >
                     + Novo ciclo
@@ -1158,8 +1155,6 @@ function ClubDetails({ user }) {
             Entre no clube para criar publicações e comentar.
           </p>
         )}
-
-        {message && <p className="club-message">{message}</p>}
 
         {/* Visão restrita para não-membros (logados ou não) de clube privado */}
         {isPrivateNonMember ? (
@@ -1934,6 +1929,9 @@ function ClubDetails({ user }) {
                                 <PostOptionsMenu
                                   post={post}
                                   user={user}
+                                  clubName={club.name}
+                                  clubVisibility={club.visibility}
+                                  members={members}
                                   canDelete={canDelete}
                                   canReport={canReport}
                                   canShare={true}
@@ -1982,14 +1980,14 @@ function ClubDetails({ user }) {
                           </Link>
 
                           {post.poll && (
-                           <PollBlock
-                          postId={post.id}
-                          poll={post.poll}
-                          currentUserId={user?.uid}
-                          authorId={post.authorId}
-                          isMember={isMember}
-                          onPollUpdated={handlePollUpdated}
-                        />
+                            <PollBlock
+                              postId={post.id}
+                              poll={post.poll}
+                              currentUserId={user?.uid}
+                              authorId={post.authorId}
+                              isMember={isMember}
+                              onPollUpdated={handlePollUpdated}
+                            />
                           )}
 
                           <div

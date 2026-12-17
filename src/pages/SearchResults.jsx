@@ -1,5 +1,6 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useNotify } from "../context/NotifyContext";
 import * as clubService from "../services/clubService";
 import {
   searchAccessiblePosts,
@@ -38,6 +39,7 @@ function getInitials(name = "") {
 
 function SearchResults({ user }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const notify = useNotify();
   const queryText = searchParams.get("q") || "";
 
   const [inputValue, setInputValue] = useState(queryText);
@@ -114,6 +116,11 @@ function SearchResults({ user }) {
         setMatchedPeople(peopleFound);
       } catch (error) {
         console.error("Erro na busca global:", error);
+        if (active) {
+          notify.error(
+            error?.message || "Não foi possível concluir a busca."
+          );
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -124,7 +131,7 @@ function SearchResults({ user }) {
     return () => {
       active = false;
     };
-  }, [queryText, user]);
+  }, [queryText, user, notify]);
 
   function handleSubmit(event) {
     event.preventDefault();

@@ -35,6 +35,7 @@ import ManageClub from "./pages/ManageClub";
 import "./App.css";
 import Notifications from "./pages/Notifications";
 import { subscribeUserNotifications } from "./services/notificationService";
+import { NotifyProvider } from "./context/NotifyContext";
 
 function validateStrongPassword(pwd) {
   const checks = {
@@ -288,7 +289,11 @@ function App() {
   }
 
   if (authLoading) {
-    return <p className="auth-loading">Carregando...</p>;
+    return (
+      <NotifyProvider>
+        <p className="auth-loading">Carregando...</p>
+      </NotifyProvider>
+    );
   }
 
   const { checks: passwordChecks } = validateStrongPassword(password);
@@ -327,7 +332,7 @@ function App() {
             </div>
           </div>
 
-      <blockquote className="ec-auth-quote">
+          <blockquote className="ec-auth-quote">
             <p>
               “Nós lemos para saber que não estamos sós.”
             </p>
@@ -563,7 +568,7 @@ function App() {
   );
 
   return (
-    <>
+    <NotifyProvider>
       {!isAdminRoute && (
         <Header
           user={user}
@@ -680,7 +685,7 @@ function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </>
+    </NotifyProvider>
   );
 }
 

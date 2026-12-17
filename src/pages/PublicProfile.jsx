@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { useNotify } from "../context/NotifyContext";
 
 import {
   getPublicProfile,
@@ -49,6 +50,7 @@ function parseInterests(rawValue) {
 
 function PublicProfile({ user }) {
   const { userId } = useParams();
+  const notify = useNotify();
 
   const [profile, setProfile] = useState(null);
   const [banner, setBanner] = useState(null);
@@ -68,7 +70,7 @@ function PublicProfile({ user }) {
 
   const [loading, setLoading] = useState(true);
   const [followLoading, setFollowLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [notFoundError, setNotFoundError] = useState("");
 
   const isOwnProfile = Boolean(user && user.uid === userId);
 
@@ -79,7 +81,7 @@ function PublicProfile({ user }) {
 
     async function loadProfileData() {
       setLoading(true);
-      setError("");
+      setNotFoundError("");
 
       try {
         const [publicProfile, followCounts, alreadyFollowing] =
@@ -95,7 +97,7 @@ function PublicProfile({ user }) {
 
         if (!publicProfile) {
           setProfile(null);
-          setError("Usuário não encontrado.");
+          setNotFoundError("Usuário não encontrado.");
           return;
         }
 
@@ -104,7 +106,10 @@ function PublicProfile({ user }) {
         setFollowing(alreadyFollowing);
       } catch (err) {
         console.error("Erro ao carregar perfil público:", err);
-        if (active) setError("Não foi possível carregar este perfil.");
+        if (active) {
+          setNotFoundError("Não foi possível carregar este perfil.");
+          notify.error("Não foi possível carregar este perfil.");
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -115,7 +120,7 @@ function PublicProfile({ user }) {
     return () => {
       active = false;
     };
-  }, [userId, user]);
+  }, [userId, user, notify]);
 
   useEffect(() => {
     let active = true;
@@ -322,7 +327,7 @@ function PublicProfile({ user }) {
     if (!user || isOwnProfile || followLoading) return;
 
     setFollowLoading(true);
-    setError("");
+    const targetName = profile?.name || "este usuário";
 
     try {
       if (following) {
@@ -332,6 +337,7 @@ function PublicProfile({ user }) {
           ...prev,
           followers: Math.max(0, prev.followers - 1)
         }));
+        notify.success(`Você deixou de seguir ${targetName}.`);
       } else {
         await followUser(userId);
         setFollowing(true);
@@ -339,10 +345,11 @@ function PublicProfile({ user }) {
           ...prev,
           followers: prev.followers + 1
         }));
+        notify.success(`Agora você está seguindo ${targetName}.`);
       }
     } catch (err) {
       console.error("Erro ao atualizar seguidor:", err);
-      setError("Não foi possível atualizar esta ação.");
+      notify.error(err?.message || "Não foi possível atualizar esta ação.");
     } finally {
       setFollowLoading(false);
     }
@@ -364,7 +371,7 @@ function PublicProfile({ user }) {
         <div className="profile-bento-shell">
           <section className="bento-card profile-clubs-card">
             <p className="profile-state-text">
-              {error || "Perfil não encontrado."}
+              {notFoundError || "Perfil não encontrado."}
             </p>
             <div style={{ marginTop: "12px" }}>
               <Link to="/pessoas" className="profile-inline-link">
@@ -482,12 +489,6 @@ function PublicProfile({ user }) {
               </div>
             </div>
           </div>
-
-          {error && (
-            <p className="profile-bento-feedback is-error" role="alert">
-              {error}
-            </p>
-          )}
         </section>
 
         <section

@@ -240,27 +240,53 @@ export async function fetchAllUsersAdmin() {
   });
 }
 
-export async function setUserPlatformRole(uid, newRole, adminName, targetName) {
-  await updateDoc(doc(db, "users", uid), { role: newRole });
-  await recordAdminAudit({
-    adminName,
-    action:
+export async function setUserPlatformRole(
+  uid,
+  newRole,
+  adminName,
+  targetName,
+  notify
+) {
+  try {
+    await updateDoc(doc(db, "users", uid), { role: newRole });
+    await recordAdminAudit({
+      adminName,
+      action:
+        newRole === "admingeral"
+          ? "Promoveu a Administrador da plataforma"
+          : "Removeu cargo de Administrador da plataforma",
+      target: targetName || uid,
+      details: `Cargo atualizado para ${newRole}.`
+    });
+    notify?.success?.(
       newRole === "admingeral"
-        ? "Promoveu a Administrador da plataforma"
-        : "Removeu cargo de Administrador da plataforma",
-    target: targetName || uid,
-    details: `Cargo atualizado para ${newRole}.`
-  });
+        ? `${targetName || "Usuário"} promovido a Admin Geral.`
+        : `Cargo de Admin Geral removido de ${targetName || "usuário"}.`
+    );
+  } catch (error) {
+    notify?.error?.(
+      error?.message || "Não foi possível atualizar o cargo do usuário."
+    );
+    throw error;
+  }
 }
 
-export async function deleteUserAccountAdmin(uid, adminName, targetName) {
-  await deleteDoc(doc(db, "users", uid));
-  await recordAdminAudit({
-    adminName,
-    action: "Excluiu conta de usuário",
-    target: targetName || uid,
-    details: "Documento removido da coleção users."
-  });
+export async function deleteUserAccountAdmin(uid, adminName, targetName, notify) {
+  try {
+    await deleteDoc(doc(db, "users", uid));
+    await recordAdminAudit({
+      adminName,
+      action: "Excluiu conta de usuário",
+      target: targetName || uid,
+      details: "Documento removido da coleção users."
+    });
+    notify?.success?.(`Conta de ${targetName || "usuário"} excluída.`);
+  } catch (error) {
+    notify?.error?.(
+      error?.message || "Não foi possível excluir a conta do usuário."
+    );
+    throw error;
+  }
 }
 
 export async function fetchAllClubsAdmin() {
@@ -336,27 +362,51 @@ export async function fetchAllClubsAdmin() {
   });
 }
 
-export async function setClubStatusAdmin(clubId, nextStatus, adminName, clubName) {
-  const firestoreStatus = nextStatus === "Arquivado" ? "archived" : "active";
-  await updateDoc(doc(db, "clubs", clubId), {
-    status: firestoreStatus
-  });
-  await recordAdminAudit({
-    adminName,
-    action: nextStatus === "Arquivado" ? "Arquivou clube" : "Reativou clube",
-    target: clubName || clubId,
-    details: `Situação definida como ${nextStatus}.`
-  });
+export async function setClubStatusAdmin(
+  clubId,
+  nextStatus,
+  adminName,
+  clubName,
+  notify
+) {
+  try {
+    const firestoreStatus = nextStatus === "Arquivado" ? "archived" : "active";
+    await updateDoc(doc(db, "clubs", clubId), {
+      status: firestoreStatus
+    });
+    await recordAdminAudit({
+      adminName,
+      action: nextStatus === "Arquivado" ? "Arquivou clube" : "Reativou clube",
+      target: clubName || clubId,
+      details: `Situação definida como ${nextStatus}.`
+    });
+    notify?.success?.(
+      nextStatus === "Arquivado"
+        ? `Clube "${clubName || clubId}" arquivado.`
+        : `Clube "${clubName || clubId}" reativado.`
+    );
+  } catch (error) {
+    notify?.error?.(
+      error?.message || "Não foi possível alterar a situação do clube."
+    );
+    throw error;
+  }
 }
 
-export async function deleteClubAdmin(clubId, adminName, clubName) {
-  await deleteDoc(doc(db, "clubs", clubId));
-  await recordAdminAudit({
-    adminName,
-    action: "Excluiu clube da plataforma",
-    target: clubName || clubId,
-    details: "Exclusão executada pelo Administrador Geral."
-  });
+export async function deleteClubAdmin(clubId, adminName, clubName, notify) {
+  try {
+    await deleteDoc(doc(db, "clubs", clubId));
+    await recordAdminAudit({
+      adminName,
+      action: "Excluiu clube da plataforma",
+      target: clubName || clubId,
+      details: "Exclusão executada pelo Administrador Geral."
+    });
+    notify?.success?.(`Clube "${clubName || clubId}" excluído.`);
+  } catch (error) {
+    notify?.error?.(error?.message || "Não foi possível excluir o clube.");
+    throw error;
+  }
 }
 
 function normalizeReportStatus(st) {
@@ -450,29 +500,37 @@ export async function resolveReportAdmin({
   actionLabel,
   verdict,
   adminName,
-  removeTargetContent = false
+  removeTargetContent = false,
+  notify
 }) {
-  if (removeTargetContent && report.targetId) {
-    if (report.targetType === "Publicação") {
-      await deleteDoc(doc(db, "posts", report.targetId));
-    } else if (report.targetType === "Comentário") {
-      await deleteDoc(doc(db, "comments", report.targetId));
+  try {
+    if (removeTargetContent && report.targetId) {
+      if (report.targetType === "Publicação") {
+        await deleteDoc(doc(db, "posts", report.targetId));
+      } else if (report.targetType === "Comentário") {
+        await deleteDoc(doc(db, "comments", report.targetId));
+      }
     }
+
+    const colName = report.sourceCollection || "reports";
+    await updateDoc(doc(db, colName, report.id), {
+      status: "resolved",
+      verdict,
+      resolvedAt: serverTimestamp()
+    });
+
+    await recordAdminAudit({
+      adminName,
+      action: actionLabel,
+      target: report.targetTitle,
+      details: verdict
+    });
+
+    notify?.success?.("Denúncia resolvida com sucesso.");
+  } catch (error) {
+    notify?.error?.(error?.message || "Não foi possível resolver a denúncia.");
+    throw error;
   }
-
-  const colName = report.sourceCollection || "reports";
-  await updateDoc(doc(db, colName, report.id), {
-    status: "resolved",
-    verdict,
-    resolvedAt: serverTimestamp()
-  });
-
-  await recordAdminAudit({
-    adminName,
-    action: actionLabel,
-    target: report.targetTitle,
-    details: verdict
-  });
 }
 
 export async function fetchContactMessagesAdmin() {
@@ -496,32 +554,39 @@ export async function replyContactMessageAdmin({
   message,
   replyText,
   adminName,
-  nextStatus = "Respondidas"
+  nextStatus = "Respondidas",
+  notify
 }) {
-  const updatedThread = [
-    ...(message.thread || []),
-    {
-      sender: "admin",
-      author: adminName,
-      time: formatStamp(new Date()),
-      text: replyText
-    }
-  ];
+  try {
+    const updatedThread = [
+      ...(message.thread || []),
+      {
+        sender: "admin",
+        author: adminName,
+        time: formatStamp(new Date()),
+        text: replyText
+      }
+    ];
 
-  await updateDoc(doc(db, "contactMessages", message.id), {
-    thread: updatedThread,
-    status: nextStatus,
-    updatedAt: formatStamp(new Date())
-  });
+    await updateDoc(doc(db, "contactMessages", message.id), {
+      thread: updatedThread,
+      status: nextStatus,
+      updatedAt: formatStamp(new Date())
+    });
 
-  await recordAdminAudit({
-    adminName,
-    action: "Respondeu mensagem de contato",
-    target: message.userName || message.handle,
-    details: replyText
-  });
+    await recordAdminAudit({
+      adminName,
+      action: "Respondeu mensagem de contato",
+      target: message.userName || message.handle,
+      details: replyText
+    });
 
-  return updatedThread;
+    notify?.success?.("Resposta enviada ao usuário.");
+    return updatedThread;
+  } catch (error) {
+    notify?.error?.(error?.message || "Não foi possível enviar a resposta.");
+    throw error;
+  }
 }
 
 export async function sendAdminNotification({
@@ -531,89 +596,98 @@ export async function sendAdminNotification({
   targetUserName = null,
   targetType = "all_users",
   body,
-  adminName
+  adminName,
+  notify
 }) {
-  const cleanTitle = String(title || "").trim();
-  const cleanBody = String(body || "").trim();
-  const senderLabel = adminName || "Administração EntreClubes";
+  try {
+    const cleanTitle = String(title || "").trim();
+    const cleanBody = String(body || "").trim();
+    const senderLabel = adminName || "Administração EntreClubes";
 
-  const finalTitle =
-    cleanTitle ||
-    (targetUserName
-      ? `Aviso da administração para ${targetUserName}`
-      : "Comunicado da administração");
+    const finalTitle =
+      cleanTitle ||
+      (targetUserName
+        ? `Aviso da administração para ${targetUserName}`
+        : "Comunicado da administração");
 
-  const payload = {
-    title: finalTitle,
-    target: targetUserName ? `Usuário: ${targetUserName}` : target,
-    targetType,
-    targetUserId,
-    targetUserName: targetUserName || null,
-    body: cleanBody,
-    sentBy: senderLabel,
-    date: formatStamp(new Date()),
-    createdAt: serverTimestamp()
-  };
-
-  const ref = await addDoc(collection(db, "adminNotifications"), payload);
-
-  if (targetUserId) {
-    await addDoc(collection(db, "notifications"), {
-      recipientId: targetUserId,
-      recipientName: targetUserName || null,
-      senderName: senderLabel,
-      type: "admin_direct",
+    const payload = {
       title: finalTitle,
-      message: cleanBody,
-      isRead: false,
+      target: targetUserName ? `Usuário: ${targetUserName}` : target,
+      targetType,
+      targetUserId,
+      targetUserName: targetUserName || null,
+      body: cleanBody,
+      sentBy: senderLabel,
+      date: formatStamp(new Date()),
       createdAt: serverTimestamp()
-    });
-  } else if (targetType === "all_users" || targetType === "club_admins") {
-    const [usersSnap, membersSnap] = await Promise.all([
-      getDocs(collection(db, "users")),
-      getDocs(collection(db, "clubMembers"))
-    ]);
+    };
 
-    const clubAdminIds = new Set();
-    membersSnap.forEach((d) => {
-      const m = d.data() || {};
-      if (m.role === "admin" && m.userId) {
-        clubAdminIds.add(m.userId);
-      }
+    const ref = await addDoc(collection(db, "adminNotifications"), payload);
+
+    if (targetUserId) {
+      await addDoc(collection(db, "notifications"), {
+        recipientId: targetUserId,
+        recipientName: targetUserName || null,
+        senderName: senderLabel,
+        type: "admin_direct",
+        title: finalTitle,
+        message: cleanBody,
+        isRead: false,
+        createdAt: serverTimestamp()
+      });
+    } else if (targetType === "all_users" || targetType === "club_admins") {
+      const [usersSnap, membersSnap] = await Promise.all([
+        getDocs(collection(db, "users")),
+        getDocs(collection(db, "clubMembers"))
+      ]);
+
+      const clubAdminIds = new Set();
+      membersSnap.forEach((d) => {
+        const m = d.data() || {};
+        if (m.role === "admin" && m.userId) {
+          clubAdminIds.add(m.userId);
+        }
+      });
+
+      const recipientIds = [];
+      usersSnap.forEach((d) => {
+        if (targetType === "all_users") {
+          recipientIds.push(d.id);
+        } else if (targetType === "club_admins" && clubAdminIds.has(d.id)) {
+          recipientIds.push(d.id);
+        }
+      });
+
+      await Promise.all(
+        recipientIds.map((uid) =>
+          addDoc(collection(db, "notifications"), {
+            recipientId: uid,
+            senderName: senderLabel,
+            type: "admin_broadcast",
+            title: finalTitle,
+            message: cleanBody,
+            isRead: false,
+            createdAt: serverTimestamp()
+          })
+        )
+      );
+    }
+
+    await recordAdminAudit({
+      adminName: senderLabel,
+      action: "Enviou comunicado administrativo",
+      target: targetUserName || target,
+      details: `${finalTitle} — ${cleanBody}`
     });
 
-    const recipientIds = [];
-    usersSnap.forEach((d) => {
-      if (targetType === "all_users") {
-        recipientIds.push(d.id);
-      } else if (targetType === "club_admins" && clubAdminIds.has(d.id)) {
-        recipientIds.push(d.id);
-      }
-    });
-
-    await Promise.all(
-      recipientIds.map((uid) =>
-        addDoc(collection(db, "notifications"), {
-          recipientId: uid,
-          senderName: senderLabel,
-          type: "admin_broadcast",
-          title: finalTitle,
-          message: cleanBody,
-          isRead: false,
-          createdAt: serverTimestamp()
-        })
-      )
+    notify?.success?.("Comunicado administrativo enviado.");
+    return { id: ref.id, ...payload };
+  } catch (error) {
+    notify?.error?.(
+      error?.message || "Não foi possível enviar o comunicado administrativo."
     );
+    throw error;
   }
-
-  await recordAdminAudit({
-    adminName: senderLabel,
-    action: "Enviou comunicado administrativo",
-    target: targetUserName || target,
-    details: `${finalTitle} — ${cleanBody}`
-  });
-
-  return { id: ref.id, ...payload };
 }
 
 export async function fetchAdminNotifications() {

@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams } from "react-router-dom";
+import { useNotify } from "../context/NotifyContext";
 
 import {
   getClubJoinRequests,
@@ -9,49 +10,55 @@ import {
 
 function ManageRequests() {
   const { clubId } = useParams();
+  const notify = useNotify();
 
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState("");
-  const [message, setMessage] = useState("");
 
-  async function loadRequests() {
+  const loadRequests = useCallback(async () => {
     try {
       const requestsList = await getClubJoinRequests(clubId);
       setRequests(requestsList);
     } catch (error) {
       console.error("Erro ao buscar solicitações:", error);
-      setMessage("Não foi possível carregar as solicitações.");
+      notify.error("Não foi possível carregar as solicitações.");
     } finally {
       setLoading(false);
     }
-  }
+  }, [clubId, notify]);
 
-  async function handleApprove(requestId) {
+  async function handleApprove(request) {
+    const requestId = request.id;
     setProcessing(requestId);
-    setMessage("");
 
     try {
       await approveJoinRequest(requestId);
       await loadRequests();
+      notify.success(
+        `Solicitação de ${request.userName || "usuário"} aprovada!`
+      );
     } catch (error) {
       console.error("Erro ao aprovar solicitação:", error);
-      setMessage(error.message || "Não foi possível aprovar.");
+      notify.error(error?.message || "Não foi possível aprovar.");
     } finally {
       setProcessing("");
     }
   }
 
-  async function handleReject(requestId) {
+  async function handleReject(request) {
+    const requestId = request.id;
     setProcessing(requestId);
-    setMessage("");
 
     try {
       await rejectJoinRequest(requestId);
       await loadRequests();
+      notify.success(
+        `Solicitação de ${request.userName || "usuário"} rejeitada.`
+      );
     } catch (error) {
       console.error("Erro ao rejeitar solicitação:", error);
-      setMessage(error.message || "Não foi possível rejeitar.");
+      notify.error(error?.message || "Não foi possível rejeitar.");
     } finally {
       setProcessing("");
     }
@@ -59,7 +66,7 @@ function ManageRequests() {
 
   useEffect(() => {
     loadRequests();
-  }, [clubId]);
+  }, [loadRequests]);
 
   if (loading) {
     return <p>Carregando solicitações...</p>;
@@ -68,8 +75,6 @@ function ManageRequests() {
   return (
     <main>
       <h1>Solicitações de entrada</h1>
-
-      {message && <p>{message}</p>}
 
       {requests.length === 0 ? (
         <p>Nenhuma solicitação pendente.</p>
@@ -80,14 +85,16 @@ function ManageRequests() {
             <p>Status: {request.status}</p>
 
             <button
-              onClick={() => handleApprove(request.id)}
+              type="button"
+              onClick={() => handleApprove(request)}
               disabled={processing !== ""}
             >
               {processing === request.id ? "Processando..." : "Aprovar"}
             </button>
 
             <button
-              onClick={() => handleReject(request.id)}
+              type="button"
+              onClick={() => handleReject(request)}
               disabled={processing !== ""}
             >
               {processing === request.id ? "Processando..." : "Rejeitar"}

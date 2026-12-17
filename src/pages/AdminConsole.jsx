@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useNotify } from "../context/NotifyContext";
 import {
   fetchAdminDashboardOverview,
   fetchAllUsersAdmin,
@@ -65,12 +66,12 @@ function clubStatusBadge(status) {
 
 function AdminConsole({ user }) {
   const navigate = useNavigate();
+  const notify = useNotify();
   const adminDisplayName = user?.displayName || user?.email || "Admin Geral";
 
   const [section, setSection] = useState("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [toast, setToast] = useState("");
 
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState([]);
@@ -110,59 +111,62 @@ function AdminConsole({ user }) {
   const [dmTitle, setDmTitle] = useState("");
   const [dmText, setDmText] = useState("");
 
-  function showToast(text) {
-    setToast(text);
-    setTimeout(() => {
-      setToast((prev) => (prev === text ? "" : prev));
-    }, 2800);
-  }
-
   useEffect(() => {
     let active = true;
 
     async function loadAll() {
       setLoading(true);
-      const [
-        ovData,
-        usersData,
-        clubsData,
-        reportsData,
-        msgsData,
-        notifsData,
-        auditData
-      ] = await Promise.all([
-        fetchAdminDashboardOverview(),
-        fetchAllUsersAdmin(),
-        fetchAllClubsAdmin(),
-        fetchReportsAdmin(),
-        fetchContactMessagesAdmin(),
-        fetchAdminNotifications(),
-        fetchAuditLogsAdmin()
-      ]);
+      try {
+        const [
+          ovData,
+          usersData,
+          clubsData,
+          reportsData,
+          msgsData,
+          notifsData,
+          auditData
+        ] = await Promise.all([
+          fetchAdminDashboardOverview(),
+          fetchAllUsersAdmin(),
+          fetchAllClubsAdmin(),
+          fetchReportsAdmin(),
+          fetchContactMessagesAdmin(),
+          fetchAdminNotifications(),
+          fetchAuditLogsAdmin()
+        ]);
 
-      if (!active) return;
+        if (!active) return;
 
-      setOverview(ovData);
-      setUsers(usersData);
-      setClubs(clubsData);
-      setReports(reportsData);
-      setMessages(msgsData);
-      setNotifications(notifsData);
-      setAuditLogs(auditData);
+        setOverview(ovData);
+        setUsers(usersData);
+        setClubs(clubsData);
+        setReports(reportsData);
+        setMessages(msgsData);
+        setNotifications(notifsData);
+        setAuditLogs(auditData);
 
-      setSelectedUserId(usersData[0]?.id || null);
-      setSelectedClubId(clubsData[0]?.id || null);
-      setSelectedReportId(reportsData[0]?.id || null);
-      setSelectedMsgId(msgsData[0]?.id || null);
-      setNotifSpecificUserId(usersData[0]?.id || "");
-      setLoading(false);
+        setSelectedUserId(usersData[0]?.id || null);
+        setSelectedClubId(clubsData[0]?.id || null);
+        setSelectedReportId(reportsData[0]?.id || null);
+        setSelectedMsgId(msgsData[0]?.id || null);
+        setNotifSpecificUserId(usersData[0]?.id || "");
+      } catch (error) {
+        console.error("Erro ao carregar console administrativo:", error);
+        if (active) {
+          notify.error(
+            error?.message || "Não foi possível carregar os dados do console."
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
     }
 
     loadAll();
     return () => {
       active = false;
     };
-  }, []);
+  }, [notify]);
 
   const pendingReportsCount = useMemo(
     () => reports.filter((r) => r.status === "Pendentes").length,
@@ -241,27 +245,40 @@ function AdminConsole({ user }) {
     messages.find((m) => m.id === selectedMsgId) || filteredMessages[0] || null;
 
   async function refreshAudit() {
-    const logs = await fetchAuditLogsAdmin();
-    setAuditLogs(logs);
+    try {
+      const logs = await fetchAuditLogsAdmin();
+      setAuditLogs(logs);
+    } catch (error) {
+      console.error("Erro ao atualizar histórico de auditoria:", error);
+    }
   }
 
   async function handleToggleUserRole(targetUser, promote) {
     const nextRole = promote ? "admingeral" : "usuario";
-    await setUserPlatformRole(
-      targetUser.id,
-      nextRole,
-      adminDisplayName,
-      targetUser.name
-    );
-    setUsers((prev) =>
-      prev.map((u) => (u.id === targetUser.id ? { ...u, role: nextRole } : u))
-    );
-    showToast(
-      promote
-        ? `${targetUser.name} promovido a Admin Geral.`
-        : `Cargo de Admin Geral removido de ${targetUser.name}.`
-    );
-    refreshAudit();
+    try {
+      await setUserPlatformRole(
+        targetUser.id,
+        nextRole,
+        adminDisplayName,
+        targetUser.name
+      );
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === targetUser.id ? { ...u, role: nextRole } : u
+        )
+      );
+      notify.success(
+        promote
+          ? `${targetUser.name} promovido a Admin Geral.`
+          : `Cargo de Admin Geral removido de ${targetUser.name}.`
+      );
+      refreshAudit();
+    } catch (error) {
+      console.error("Erro ao alterar cargo do usuário:", error);
+      notify.error(
+        error?.message || "Não foi possível alterar o cargo do usuário."
+      );
+    }
   }
 
   function handleRequestDeleteUser(targetUser) {
@@ -269,15 +286,20 @@ function AdminConsole({ user }) {
       title: `Excluir conta de ${targetUser.name}?`,
       desc: `Esta ação removerá a conta de ${targetUser.name} do EntreClubes e ficará registrada no histórico administrativo.`,
       onConfirm: async () => {
-        await deleteUserAccountAdmin(
-          targetUser.id,
-          adminDisplayName,
-          targetUser.name
-        );
-        setUsers((prev) => prev.filter((u) => u.id !== targetUser.id));
-        setSelectedUserId(null);
-        showToast(`Conta de ${targetUser.name} excluída.`);
-        refreshAudit();
+        try {
+          await deleteUserAccountAdmin(
+            targetUser.id,
+            adminDisplayName,
+            targetUser.name
+          );
+          setUsers((prev) => prev.filter((u) => u.id !== targetUser.id));
+          setSelectedUserId(null);
+          notify.success(`Conta de ${targetUser.name} excluída.`);
+          refreshAudit();
+        } catch (error) {
+          console.error("Erro ao excluir conta:", error);
+          notify.error(error?.message || "Não foi possível excluir a conta.");
+        }
       }
     });
   }
@@ -295,40 +317,54 @@ function AdminConsole({ user }) {
     const finalTitle =
       dmTitle.trim() || `Aviso da administração para ${dmTarget.name}`;
 
-    const created = await sendAdminNotification({
-      title: finalTitle,
-      target: `Usuário: ${dmTarget.name}`,
-      targetType: "direct",
-      targetUserId: dmTarget.id,
-      targetUserName: dmTarget.name,
-      body: dmText.trim(),
-      adminName: adminDisplayName
-    });
+    try {
+      const created = await sendAdminNotification({
+        title: finalTitle,
+        target: `Usuário: ${dmTarget.name}`,
+        targetType: "direct",
+        targetUserId: dmTarget.id,
+        targetUserName: dmTarget.name,
+        body: dmText.trim(),
+        adminName: adminDisplayName
+      });
 
-    setNotifications((prev) => [created, ...prev]);
-    setDmTarget(null);
-    setDmTitle("");
-    setDmText("");
-    showToast(`Notificação enviada para ${dmTarget.name}.`);
-    refreshAudit();
+      setNotifications((prev) => [created, ...prev]);
+      setDmTarget(null);
+      setDmTitle("");
+      setDmText("");
+      notify.success(`Notificação enviada para ${dmTarget.name}.`);
+      refreshAudit();
+    } catch (error) {
+      console.error("Erro ao enviar notificação direta:", error);
+      notify.error(
+        error?.message || "Não foi possível enviar a notificação direta."
+      );
+    }
   }
 
   async function handleToggleArchiveClub(targetClub) {
     const nextStatus =
       targetClub.status === "Arquivado" ? "Ativo" : "Arquivado";
-    await setClubStatusAdmin(
-      targetClub.id,
-      nextStatus,
-      adminDisplayName,
-      targetClub.name
-    );
-    setClubs((prev) =>
-      prev.map((c) =>
-        c.id === targetClub.id ? { ...c, status: nextStatus } : c
-      )
-    );
-    showToast(`${targetClub.name} marcado como ${nextStatus}.`);
-    refreshAudit();
+    try {
+      await setClubStatusAdmin(
+        targetClub.id,
+        nextStatus,
+        adminDisplayName,
+        targetClub.name
+      );
+      setClubs((prev) =>
+        prev.map((c) =>
+          c.id === targetClub.id ? { ...c, status: nextStatus } : c
+        )
+      );
+      notify.success(`${targetClub.name} marcado como ${nextStatus}.`);
+      refreshAudit();
+    } catch (error) {
+      console.error("Erro ao alterar status do clube:", error);
+      notify.error(
+        error?.message || "Não foi possível alterar a situação do clube."
+      );
+    }
   }
 
   function handleRequestDeleteClub(targetClub) {
@@ -336,70 +372,90 @@ function AdminConsole({ user }) {
       title: `Excluir clube "${targetClub.name}"?`,
       desc: `A exclusão remove o clube (${targetClub.visibility}) e registra a ação no histórico administrativo.`,
       onConfirm: async () => {
-        await deleteClubAdmin(
-          targetClub.id,
-          adminDisplayName,
-          targetClub.name
-        );
-        setClubs((prev) => prev.filter((c) => c.id !== targetClub.id));
-        setSelectedClubId(null);
-        showToast(`Clube "${targetClub.name}" excluído.`);
-        refreshAudit();
+        try {
+          await deleteClubAdmin(
+            targetClub.id,
+            adminDisplayName,
+            targetClub.name
+          );
+          setClubs((prev) => prev.filter((c) => c.id !== targetClub.id));
+          setSelectedClubId(null);
+          notify.success(`Clube "${targetClub.name}" excluído.`);
+          refreshAudit();
+        } catch (error) {
+          console.error("Erro ao excluir clube:", error);
+          notify.error(error?.message || "Não foi possível excluir o clube.");
+        }
       }
     });
   }
 
-  async function handleResolveReport(actionLabel, defaultVerdict, removeTarget = false) {
+  async function handleResolveReport(
+    actionLabel,
+    defaultVerdict,
+    removeTarget = false
+  ) {
     if (!selectedReport) return;
     const finalVerdict = verdictInput.trim() || defaultVerdict;
 
-    await resolveReportAdmin({
-      report: selectedReport,
-      actionLabel,
-      verdict: finalVerdict,
-      adminName: adminDisplayName,
-      removeTargetContent: removeTarget
-    });
+    try {
+      await resolveReportAdmin({
+        report: selectedReport,
+        actionLabel,
+        verdict: finalVerdict,
+        adminName: adminDisplayName,
+        removeTargetContent: removeTarget
+      });
 
-    setReports((prev) =>
-      prev.map((r) =>
-        r.id === selectedReport.id
-          ? { ...r, status: "Resolvidas", verdict: finalVerdict }
-          : r
-      )
-    );
-    setReportStatusFilter("Resolvidas");
-    showToast(`Denúncia resolvida: ${actionLabel}.`);
-    refreshAudit();
+      setReports((prev) =>
+        prev.map((r) =>
+          r.id === selectedReport.id
+            ? { ...r, status: "Resolvidas", verdict: finalVerdict }
+            : r
+        )
+      );
+      setReportStatusFilter("Resolvidas");
+      notify.success(`Denúncia resolvida: ${actionLabel}.`);
+      refreshAudit();
+    } catch (error) {
+      console.error("Erro ao resolver denúncia:", error);
+      notify.error(error?.message || "Não foi possível resolver a denúncia.");
+    }
   }
 
   async function handleReplyMessage(e) {
     e.preventDefault();
     if (!selectedMsg || !replyInput.trim()) return;
     const txt = replyInput.trim();
-    const updatedThread = await replyContactMessageAdmin({
-      message: selectedMsg,
-      replyText: txt,
-      adminName: adminDisplayName,
-      nextStatus: "Respondidas"
-    });
 
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === selectedMsg.id
-          ? {
-              ...m,
-              thread: updatedThread,
-              status: "Respondidas",
-              updatedAt: formatStamp(new Date())
-            }
-          : m
-      )
-    );
-    setReplyInput("");
-    setMsgStatusFilter("Respondidas");
-    showToast(`Resposta enviada para ${selectedMsg.userName}.`);
-    refreshAudit();
+    try {
+      const updatedThread = await replyContactMessageAdmin({
+        message: selectedMsg,
+        replyText: txt,
+        adminName: adminDisplayName,
+        nextStatus: "Respondidas"
+      });
+
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === selectedMsg.id
+            ? {
+                ...m,
+                thread: updatedThread,
+                status: "Respondidas",
+                updatedAt: formatStamp(new Date())
+              }
+            : m
+        )
+      );
+      setReplyInput("");
+      setMsgStatusFilter("Respondidas");
+      notify.success(`Resposta enviada para ${selectedMsg.userName}.`);
+      refreshAudit();
+    } catch (error) {
+      console.error("Erro ao responder mensagem:", error);
+      notify.error(error?.message || "Não foi possível enviar a resposta.");
+    }
   }
 
   async function handleArchiveMessage() {
@@ -412,7 +468,7 @@ function AdminConsole({ user }) {
       )
     );
     setMsgStatusFilter("Arquivadas");
-    showToast("Conversa arquivada.");
+    notify.info("Conversa arquivada.");
   }
 
   async function handleSendBroadcast(e) {
@@ -432,25 +488,32 @@ function AdminConsole({ user }) {
 
     const targetLabel = targetUser ? targetUser.name : notifTargetType;
 
-    const created = await sendAdminNotification({
-      title: notifTitle.trim(),
-      target: targetLabel,
-      targetType,
-      targetUserId: targetUser?.id || null,
-      targetUserName: targetUser?.name || null,
-      body: notifBody.trim(),
-      adminName: adminDisplayName
-    });
+    try {
+      const created = await sendAdminNotification({
+        title: notifTitle.trim(),
+        target: targetLabel,
+        targetType,
+        targetUserId: targetUser?.id || null,
+        targetUserName: targetUser?.name || null,
+        body: notifBody.trim(),
+        adminName: adminDisplayName
+      });
 
-    setNotifications((prev) => [created, ...prev]);
-    setNotifTitle("");
-    setNotifBody("");
-    showToast(
-      targetUser
-        ? `Notificação enviada para ${targetUser.name}.`
-        : "Notificação enviada e registrada no histórico."
-    );
-    refreshAudit();
+      setNotifications((prev) => [created, ...prev]);
+      setNotifTitle("");
+      setNotifBody("");
+      notify.success(
+        targetUser
+          ? `Notificação enviada para ${targetUser.name}.`
+          : "Notificação enviada e registrada no histórico."
+      );
+      refreshAudit();
+    } catch (error) {
+      console.error("Erro ao publicar notificação:", error);
+      notify.error(
+        error?.message || "Não foi possível publicar a notificação."
+      );
+    }
   }
 
   const [pageTitle, pageSubtitle] = SECTION_META[section];
@@ -1273,8 +1336,6 @@ function AdminConsole({ user }) {
           </div>
         </div>
       )}
-
-      {toast && <div className="adm-toast" role="status">{toast}</div>}
     </div>
   );
 }

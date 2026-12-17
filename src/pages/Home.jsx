@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useNotify } from "../context/NotifyContext";
 import * as clubService from "../services/clubService";
 import * as postService from "../services/postService";
 import { getUserLikedPostIds } from "../services/postService";
@@ -39,6 +40,7 @@ function getInitials(name = "") {
 
 function Home({ user }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const notify = useNotify();
   const searchQuery = searchParams.get("q") || "";
 
   const [clubs, setClubs] = useState([]);
@@ -207,6 +209,11 @@ function Home({ user }) {
         }
       } catch (error) {
         console.error("Erro ao carregar página inicial:", error);
+        if (active) {
+          notify.error(
+            error?.message || "Não foi possível carregar o feed inicial."
+          );
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -217,7 +224,7 @@ function Home({ user }) {
     return () => {
       active = false;
     };
-  }, [user, searchQuery]);
+  }, [user, searchQuery, notify]);
 
   const filteredPosts = useMemo(() => {
     return feedPosts.filter((post) => {

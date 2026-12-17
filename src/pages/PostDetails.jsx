@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNotify } from "../context/NotifyContext";
 
 import {
   getClubById,
@@ -133,6 +134,7 @@ function CommentSpoilerBody({ comment }) {
 function PostDetails({ user }) {
   const { clubId, postId } = useParams();
   const navigate = useNavigate();
+  const notify = useNotify();
 
   const [club, setClub] = useState(null);
   const [post, setPost] = useState(null);
@@ -154,7 +156,7 @@ function PostDetails({ user }) {
 
   const [loading, setLoading] = useState(true);
   const [commentLoading, setCommentLoading] = useState(false);
-  const [message, setMessage] = useState("");
+  const [accessMessage, setAccessMessage] = useState("");
 
   const [confirmModal, setConfirmModal] = useState(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
@@ -165,7 +167,7 @@ function PostDetails({ user }) {
 
   async function loadPostData() {
     setLoading(true);
-    setMessage("");
+    setAccessMessage("");
 
     try {
       const [clubData, postData] = await Promise.all([
@@ -176,7 +178,7 @@ function PostDetails({ user }) {
       if (!clubData || !postData || postData.clubId !== clubId) {
         setClub(null);
         setPost(null);
-        setMessage("Publicação não encontrada.");
+        setAccessMessage("Publicação não encontrada.");
         return;
       }
 
@@ -193,7 +195,7 @@ function PostDetails({ user }) {
       if (clubData.visibility === "private" && !userIsMember) {
         setClub(null);
         setPost(null);
-        setMessage(
+        setAccessMessage(
           "Esta publicação pertence a um clube privado. Você precisa ser membro para visualizá-la."
         );
         return;
@@ -212,7 +214,8 @@ function PostDetails({ user }) {
       setLikedByMe(isLiked);
     } catch (error) {
       console.error("Erro ao carregar publicação:", error);
-      setMessage("Não foi possível carregar esta publicação.");
+      setAccessMessage("Não foi possível carregar esta publicação.");
+      notify.error("Não foi possível carregar esta publicação.");
     } finally {
       setLoading(false);
     }
@@ -248,22 +251,21 @@ function PostDetails({ user }) {
     event.preventDefault();
 
     if (!user) {
-      setMessage("Faça login para comentar.");
+      notify.warning("Faça login para comentar.");
       return;
     }
 
     if (!isMember) {
-      setMessage("Somente membros do clube podem comentar.");
+      notify.warning("Somente membros do clube podem comentar.");
       return;
     }
 
     if (commentHasSpoiler && !commentSpoilerTopic.trim()) {
-      setMessage("Informe sobre o que é o spoiler do comentário.");
+      notify.warning("Informe sobre o que é o spoiler do comentário.");
       return;
     }
 
     setCommentLoading(true);
-    setMessage("");
 
     try {
       await createPostComment(postId, clubId, user, commentContent, {
@@ -280,7 +282,7 @@ function PostDetails({ user }) {
       await refreshComments();
     } catch (error) {
       console.error("Erro ao criar comentário:", error);
-      setMessage(error.message || "Não foi possível enviar o comentário.");
+      notify.error(error?.message || "Não foi possível enviar o comentário.");
     } finally {
       setCommentLoading(false);
     }
@@ -288,12 +290,14 @@ function PostDetails({ user }) {
 
   function handleOpenReply(comment, rootParentId) {
     if (!user) {
-      setMessage("Faça login para responder a comentários.");
+      notify.warning("Faça login para responder a comentários.");
       return;
     }
 
     if (!isMember) {
-      setMessage("Somente membros do clube podem responder a comentários.");
+      notify.warning(
+        "Somente membros do clube podem responder a comentários."
+      );
       return;
     }
 
@@ -315,7 +319,6 @@ function PostDetails({ user }) {
     setReplyContent("");
     setReplyHasSpoiler(false);
     setReplySpoilerTopic("");
-    setMessage("");
   }
 
   async function handleCreateReply(event) {
@@ -324,22 +327,21 @@ function PostDetails({ user }) {
     if (!replyingTo || !replyContent.trim()) return;
 
     if (!user) {
-      setMessage("Faça login para responder.");
+      notify.warning("Faça login para responder.");
       return;
     }
 
     if (!isMember) {
-      setMessage("Somente membros do clube podem responder.");
+      notify.warning("Somente membros do clube podem responder.");
       return;
     }
 
     if (replyHasSpoiler && !replySpoilerTopic.trim()) {
-      setMessage("Informe sobre o que é o spoiler da resposta.");
+      notify.warning("Informe sobre o que é o spoiler da resposta.");
       return;
     }
 
     setReplySubmitting(true);
-    setMessage("");
 
     try {
       await createPostComment(postId, clubId, user, replyContent, {
@@ -359,7 +361,7 @@ function PostDetails({ user }) {
       await refreshComments();
     } catch (error) {
       console.error("Erro ao enviar resposta:", error);
-      setMessage(error.message || "Não foi possível enviar a resposta.");
+      notify.error(error?.message || "Não foi possível enviar a resposta.");
     } finally {
       setReplySubmitting(false);
     }
@@ -374,7 +376,6 @@ function PostDetails({ user }) {
       confirmLabel: "Excluir comentário",
       onConfirm: async () => {
         setConfirmLoading(true);
-        setMessage("");
         try {
           await deletePostComment(commentId);
           if (
@@ -385,10 +386,11 @@ function PostDetails({ user }) {
           }
           await refreshComments();
           setConfirmModal(null);
+          notify.success("Comentário excluído.");
         } catch (error) {
           console.error("Erro ao excluir comentário:", error);
-          setMessage("Não foi possível excluir o comentário.");
           setConfirmModal(null);
+          notify.error("Não foi possível excluir o comentário.");
         } finally {
           setConfirmLoading(false);
         }
@@ -405,15 +407,15 @@ function PostDetails({ user }) {
       confirmLabel: "Excluir publicação",
       onConfirm: async () => {
         setConfirmLoading(true);
-        setMessage("");
         try {
           await deleteClubPost(postId, clubId);
           setConfirmModal(null);
+          notify.success("Publicação excluída.");
           navigate(`/clube/${clubId}`);
         } catch (error) {
           console.error("Erro ao excluir publicação:", error);
-          setMessage("Não foi possível excluir a publicação.");
           setConfirmModal(null);
+          notify.error("Não foi possível excluir a publicação.");
         } finally {
           setConfirmLoading(false);
         }
@@ -425,9 +427,12 @@ function PostDetails({ user }) {
     try {
       await togglePinPost(postId, post.isPinned);
       await loadPostData();
+      notify.success(
+        post.isPinned ? "Publicação desafixada." : "Publicação fixada."
+      );
     } catch (error) {
       console.error("Erro ao fixar publicação:", error);
-      setMessage("Não foi possível atualizar a publicação.");
+      notify.error("Não foi possível atualizar a publicação.");
     }
   }
 
@@ -501,7 +506,7 @@ function PostDetails({ user }) {
   if (!post || !club) {
     return (
       <main className="post-details-page">
-        <p>{message || "Publicação não encontrada."}</p>
+        <p>{accessMessage || "Publicação não encontrada."}</p>
         <Link to={`/clube/${clubId}`}>Voltar para o clube</Link>
       </main>
     );
@@ -726,7 +731,7 @@ function PostDetails({ user }) {
         )}
 
         {post.poll && !showSpoilerModal && (
-        <PollBlock
+          <PollBlock
             postId={post.id}
             poll={post.poll}
             currentUserId={user?.uid}
@@ -993,8 +998,6 @@ function PostDetails({ user }) {
             })}
           </div>
         )}
-
-        {message && <p className="post-details-message">{message}</p>}
       </section>
 
       {confirmModal && (

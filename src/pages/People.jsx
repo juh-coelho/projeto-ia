@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { collection, getDocs, limit, query } from "firebase/firestore";
 import { db } from "../firebase";
+import { useNotify } from "../context/NotifyContext";
 import { searchPublicProfiles } from "../services/postService";
 import { getProfileBanner, getPublicProfile } from "../services/userService";
 import "./People.css";
@@ -215,6 +216,8 @@ function getInitials(name = "M") {
 
 function People({ user }) {
   const navigate = useNavigate();
+  const notify = useNotify();
+
   const [term, setTerm] = useState("");
   const [profiles, setProfiles] = useState([]);
   const [remoteMatches, setRemoteMatches] = useState(null);
@@ -233,6 +236,11 @@ function People({ user }) {
         if (!cancelled) setProfiles(items);
       } catch (err) {
         console.error("Erro ao carregar pessoas:", err);
+        if (!cancelled) {
+          notify.error(
+            err?.message || "Não foi possível carregar os membros da comunidade."
+          );
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -242,7 +250,7 @@ function People({ user }) {
     return () => {
       cancelled = true;
     };
-  }, [user?.uid]);
+  }, [user?.uid, notify]);
 
   async function handleSearchSubmit(event) {
     event.preventDefault();
@@ -266,6 +274,9 @@ function People({ user }) {
     } catch (err) {
       console.error("Erro na busca de pessoas:", err);
       setRemoteMatches(null);
+      notify.error(
+        err?.message || "Não foi possível concluir a busca de pessoas."
+      );
     } finally {
       setSearching(false);
     }

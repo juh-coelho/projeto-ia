@@ -5,6 +5,7 @@ import {
   useParams,
   useSearchParams
 } from "react-router-dom";
+import { useNotify } from "../context/NotifyContext";
 
 import {
   getClubById,
@@ -23,6 +24,7 @@ import "./CreatePost.css";
 function CreatePost({ user }) {
   const { clubId } = useParams();
   const navigate = useNavigate();
+  const notify = useNotify();
   const [searchParams] = useSearchParams();
 
   const requestedArea = searchParams.get("area");
@@ -57,7 +59,7 @@ function CreatePost({ user }) {
 
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
-  const [message, setMessage] = useState("");
+  const [accessMessage, setAccessMessage] = useState("");
 
   const options = getPostOptions(club?.category);
 
@@ -69,18 +71,18 @@ function CreatePost({ user }) {
   useEffect(() => {
     async function loadClub() {
       setLoading(true);
-      setMessage("");
+      setAccessMessage("");
 
       try {
         if (!user) {
-          setMessage("Você precisa entrar na sua conta para publicar.");
+          setAccessMessage("Você precisa entrar na sua conta para publicar.");
           return;
         }
 
         const clubData = await getClubById(clubId);
 
         if (!clubData) {
-          setMessage("Clube não encontrado.");
+          setAccessMessage("Clube não encontrado.");
           return;
         }
 
@@ -88,7 +90,7 @@ function CreatePost({ user }) {
         const isCreator = clubData.creatorId === user.uid;
 
         if (!membership && !isCreator) {
-          setMessage(
+          setAccessMessage(
             "Somente membros deste clube podem criar publicações."
           );
           return;
@@ -96,7 +98,7 @@ function CreatePost({ user }) {
 
         if (areaType === "cycle") {
           if (clubData.format !== "cycles" || !cycleId) {
-            setMessage("O ciclo selecionado não é válido.");
+            setAccessMessage("O ciclo selecionado não é válido.");
             return;
           }
 
@@ -107,7 +109,7 @@ function CreatePost({ user }) {
           );
 
           if (!selectedCycle) {
-            setMessage("Este ciclo não foi encontrado.");
+            setAccessMessage("Este ciclo não foi encontrado.");
             return;
           }
 
@@ -122,14 +124,15 @@ function CreatePost({ user }) {
         setCategory(postOptions.categories[0]);
       } catch (error) {
         console.error("Erro ao carregar formulário:", error);
-        setMessage("Não foi possível carregar o formulário.");
+        setAccessMessage("Não foi possível carregar o formulário.");
+        notify.error("Não foi possível carregar o formulário de publicação.");
       } finally {
         setLoading(false);
       }
     }
 
     loadClub();
-  }, [clubId, user, areaType, cycleId]);
+  }, [clubId, user, areaType, cycleId, notify]);
 
   function addTag(tagValue) {
     const cleanTag = tagValue.trim().replace(/^#/, "");
@@ -146,13 +149,12 @@ function CreatePost({ user }) {
     }
 
     if (tags.length >= 20) {
-      setMessage("Você pode adicionar no máximo 20 tags.");
+      notify.warning("Você pode adicionar no máximo 20 tags.");
       return;
     }
 
     setTags((previous) => [...previous, cleanTag]);
     setNewTag("");
-    setMessage("");
   }
 
   function removeTag(tagToRemove) {
@@ -163,7 +165,6 @@ function CreatePost({ user }) {
 
   function handlePollToggle(enabled) {
     setPollEnabled(enabled);
-    setMessage("");
     if (!enabled) {
       setPollQuestion("");
       setAllowMultiple(false);
@@ -199,17 +200,18 @@ function CreatePost({ user }) {
     if (!user || !club || publishing) return;
 
     if (hasSpoiler && !spoilerDescription.trim()) {
-      setMessage("Informe de qual parte é o spoiler da publicação.");
+      notify.warning("Informe de qual parte é o spoiler da publicação.");
       return;
     }
 
     if (pollEnabled && validPollOptionsCount < 2) {
-      setMessage("Adicione pelo menos 2 opções válidas para a votação.");
+      notify.warning(
+        "Adicione pelo menos 2 opções válidas para a votação."
+      );
       return;
     }
 
     setPublishing(true);
-    setMessage("");
 
     try {
       const pollData = pollEnabled
@@ -235,11 +237,12 @@ function CreatePost({ user }) {
         poll: pollData
       });
 
+      notify.success("Publicação criada com sucesso!");
       navigate(backUrl);
     } catch (error) {
       console.error("Erro ao criar publicação:", error);
-      setMessage(
-        error.message || "Não foi possível criar a publicação."
+      notify.error(
+        error?.message || "Não foi possível criar a publicação."
       );
     } finally {
       setPublishing(false);
@@ -257,7 +260,7 @@ function CreatePost({ user }) {
   if (!club) {
     return (
       <main className="create-post-page">
-        <p>{message || "Não foi possível acessar este clube."}</p>
+        <p>{accessMessage || "Não foi possível acessar este clube."}</p>
         <Link to="/explorar">Voltar para explorar clubes</Link>
       </main>
     );
@@ -348,7 +351,6 @@ function CreatePost({ user }) {
                   onChange={() => {
                     setHasSpoiler(false);
                     setSpoilerDescription("");
-                    setMessage("");
                   }}
                 />
                 <span>Não</span>
@@ -361,7 +363,6 @@ function CreatePost({ user }) {
                   checked={hasSpoiler}
                   onChange={() => {
                     setHasSpoiler(true);
-                    setMessage("");
                   }}
                 />
                 <span>Sim</span>
@@ -575,10 +576,6 @@ function CreatePost({ user }) {
 
             <small>{tags.length}/20 tags</small>
           </div>
-
-          {message && (
-            <p className="create-post-message">{message}</p>
-          )}
 
           <div className="create-post-actions">
             <Link to={backUrl}>Cancelar</Link>
