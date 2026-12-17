@@ -12,12 +12,14 @@ import {
   createPostComment,
   deletePostComment,
   deleteClubPost,
-  togglePinPost
+  togglePinPost,
+  hasUserLikedPost
 } from "../services/postService";
 
 import FormattedContent from "../components/FormattedContent";
 import PostOptionsMenu from "../components/PostOptionsMenu";
 import PostImage from "../components/common/PostImage";
+import LikeButton from "../components/LikeButton";
 
 import "./PostDetails.css";
 
@@ -82,6 +84,7 @@ function PostDetails({ user }) {
 
   const [club, setClub] = useState(null);
   const [post, setPost] = useState(null);
+  const [likedByMe, setLikedByMe] = useState(false);
   const [comments, setComments] = useState([]);
   const [membership, setMembership] = useState(null);
 
@@ -139,8 +142,13 @@ function PostDetails({ user }) {
       setPost(postData);
       setMembership(userMembership);
 
-      const commentsList = await getPostComments(postId, clubId);
+      const [commentsList, isLiked] = await Promise.all([
+        getPostComments(postId, clubId),
+        user?.uid ? hasUserLikedPost(postId, user.uid) : Promise.resolve(false)
+      ]);
+
       setComments(commentsList);
+      setLikedByMe(isLiked);
     } catch (error) {
       console.error("Erro ao carregar publicação:", error);
       setMessage("Não foi possível carregar esta publicação.");
@@ -388,6 +396,20 @@ function PostDetails({ user }) {
             ))}
           </div>
         )}
+
+        <div style={{ marginTop: "16px", display: "flex", alignItems: "center", gap: "12px" }}>
+          <LikeButton
+            postId={post.id}
+            clubId={clubId}
+            user={user}
+            initialLiked={likedByMe}
+            initialCount={post.likesCount || 0}
+            onChange={({ liked, likesCount }) => {
+              setLikedByMe(liked);
+              setPost((prev) => (prev ? { ...prev, likesCount } : prev));
+            }}
+          />
+        </div>
       </article>
 
       <section className="post-comments-section">

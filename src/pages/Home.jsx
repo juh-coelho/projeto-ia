@@ -1,8 +1,13 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import * as clubService from "../services/clubService";
-import { getClubPosts, getAllClubPosts } from "../services/postService";
+import {
+  searchAccessiblePosts,
+  getUserLikedPostIds,
+  getClubPosts, getAllClubPosts
+} from "../services/postService";
 import FormattedContent from "../components/FormattedContent";
+import LikeButton from "../components/LikeButton";
 import "./Home.css";
 
 const DAY_MS = 1000 * 60 * 60 * 24;
@@ -42,6 +47,7 @@ function Home({ user }) {
   const [clubs, setClubs] = useState([]);
   const [cycleHighlights, setCycleHighlights] = useState([]);
   const [feedPosts, setFeedPosts] = useState([]);
+  const [likedPostIds, setLikedPostIds] = useState(() => new Set());
   const [feedFilter, setFeedFilter] = useState("all"); // all | no-spoiler | featured
   const [loading, setLoading] = useState(true);
 
@@ -138,36 +144,41 @@ function Home({ user }) {
         }
 
         const targetClubs = allowedClubs.slice(0, 6);
-        const collected = [];
 
-        for (const c of targetClubs) {
-          try {
-            const clubPosts =
-              typeof getAllClubPosts === "function"
-                ? await getAllClubPosts(c.id)
-                : await getClubPosts(c.id, "general", null);
+        if (
+          typeof postService.getClubPosts === "function" &&
+          targetClubs.length > 0
+        ) {
+          const collected = [];
 
-            if (Array.isArray(clubPosts)) {
-              clubPosts.slice(0, 4).forEach((p) => {
-                if (!user && c.visibility !== "public") return;
-                collected.push({
-                  ...p,
-                  clubId: c.id,
-                  clubName: c.name,
-                  clubVisibility: c.visibility
+          for (const c of targetClubs) {
+            try {
+              const posts = await postService.getClubPosts(
+                c.id,
+                "general",
+                null
+              );
+              if (Array.isArray(posts)) {
+                posts.slice(0, 4).forEach((p) => {
+                  if (!user && c.visibility !== "public") return;
+                  collected.push({
+                    ...p,
+                    clubId: c.id,
+                    clubName: c.name,
+                    clubVisibility: c.visibility
+                  });
                 });
-              });
+              }
+            } catch {
+              // Ignora falhas individuais de consulta
             }
-          } catch {
-            // Ignora falhas individuais de consulta
           }
-        }
 
-        collected.sort((a, b) => {
-          const da = toDateObj(a.createdAt)?.getTime() || 0;
-          const db = toDateObj(b.createdAt)?.getTime() || 0;
-          return db - da;
-        });
+          collected.sort((a, b) => {
+            const da = toDateObj(a.createdAt)?.getTime() || 0;
+            const db = toDateObj(b.createdAt)?.getTime() || 0;
+            return db - da;
+          });
 
         const q = searchQuery.trim().toLowerCase();
         const finalPosts = q
@@ -182,6 +193,21 @@ function Home({ user }) {
 
         if (active) {
           setFeedPosts(finalPosts);
+        }
+
+        if (
+          user?.uid &&
+          Array.isArray(posts) &&
+          posts.length > 0 &&
+          typeof getUserLikedPostIds === "function"
+        ) {
+          const likedSet = await getUserLikedPostIds(
+            user.uid,
+            posts.map((p) => p.id)
+          );
+          if (active) setLikedPostIds(likedSet);
+        } else if (active) {
+          setLikedPostIds(new Set());
         }
       } catch (error) {
         console.error("Erro ao carregar página inicial:", error);
@@ -427,13 +453,47 @@ function Home({ user }) {
                           />
                         </div>
                       </div>
+                    </Link>
 
-                      <span className="ec-home-read-more">
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        marginTop: "10px",
+                        gap: "12px"
+                      }}
+                    >
+                      <LikeButton
+                        postId={post.id}
+                        clubId={post.clubId}
+                        user={user}
+                        initialLiked={likedPostIds.has(post.id)}
+                        initialCount={post.likesCount || 0}
+                        onChange={({ liked, likesCount }) => {
+                          setLikedPostIds((prev) => {
+                            const next = new Set(prev);
+                            if (liked) next.add(post.id);
+                            else next.delete(post.id);
+                            return next;
+                          });
+                          setFeedPosts((prev) =>
+                            prev.map((item) =>
+                              item.id === post.id ? { ...item, likesCount } : item
+                            )
+                          );
+                        }}
+                      />
+
+                      <Link
+                        to={`/clube/${post.clubId}/post/${post.id}`}
+                        className="ec-home-read-more"
+                      >
                         {hasSpoiler
                           ? "Publicação com spoiler — abrir para revelar →"
                           : "Ler discussão →"}
-                      </span>
-                    </Link>
+                      </Link>
+                    </div>
                   </article>
                 );
               })}
