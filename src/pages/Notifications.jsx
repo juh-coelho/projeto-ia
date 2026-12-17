@@ -31,14 +31,27 @@ function formatFullDateTime(timestamp) {
 }
 
 function resolveNotificationLink(item) {
-  if (item.link) return item.link;
   if (item.clubId && item.postId) {
     return `/clube/${item.clubId}/post/${item.postId}`;
+  }
+  if (item.link) {
+    return item.link.replace("/publicacao/", "/post/");
+  }
+  if (item.postUrl) {
+    return item.postUrl.replace("/publicacao/", "/post/");
   }
   if (item.clubId) {
     return `/clube/${item.clubId}`;
   }
   return "";
+}
+
+function isSharedPostNotification(item) {
+  return (
+    item?.type === "shared_post" ||
+    item?.category === "shared_post" ||
+    (!isClubInviteNotification(item) && Boolean(item?.clubId && item?.postId))
+  );
 }
 
 function Notifications({ user }) {
@@ -52,6 +65,7 @@ function Notifications({ user }) {
   const [busyId, setBusyId] = useState(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
+  const [confirmModal, setConfirmModal] = useState(null);
 
   useEffect(() => {
     if (!user?.uid) {
@@ -120,33 +134,46 @@ function Notifications({ user }) {
     }
   }
 
-  async function handleOpenNotification(item) {
-    setFeedback({ type: "", text: "" });
-    setActiveNotificationId(item.id);
-    if (!item.isRead) {
-      try {
-        await markNotificationAsRead(item.id);
-      } catch (error) {
-        console.error("Erro ao marcar notificação como lida:", error);
-      }
+  async function markSingleReadSafely(item) {
+    if (!item?.id || item.isRead) return;
+    try {
+      await markNotificationAsRead(item.id);
+    } catch (error) {
+      console.error("Erro ao marcar notificação como lida:", error);
     }
   }
 
-  async function handleDeleteSingleFromDetail(id) {
-    if (!window.confirm("Tem certeza de que deseja excluir esta notificação?")) {
-      return;
-    }
-    try {
-      await deleteNotification(id);
-      setActiveNotificationId(null);
-      setFeedback({ type: "success", text: "Notificação excluída." });
-    } catch (error) {
-      console.error("Erro ao excluir notificação:", error);
-      setFeedback({
-        type: "error",
-        text: "Não foi possível excluir a notificação."
-      });
-    }
+  async function handleOpenNotification(item) {
+    setFeedback({ type: "", text: "" });
+    setActiveNotificationId(item.id);
+    await markSingleReadSafely(item);
+  }
+
+  function handleDeleteSingleFromDetail(id) {
+    setConfirmModal({
+      title: "Excluir notificação",
+      description:
+        "Tem certeza de que deseja excluir esta notificação? Esta ação não pode ser desfeita.",
+      confirmLabel: "Excluir notificação",
+      onConfirm: async () => {
+        setBulkBusy(true);
+        try {
+          await deleteNotification(id);
+          setActiveNotificationId(null);
+          setConfirmModal(null);
+          setFeedback({ type: "success", text: "Notificação excluída." });
+        } catch (error) {
+          console.error("Erro ao excluir notificação:", error);
+          setConfirmModal(null);
+          setFeedback({
+            type: "error",
+            text: "Não foi possível excluir a notificação."
+          });
+        } finally {
+          setBulkBusy(false);
+        }
+      }
+    });
   }
 
   async function handleAcceptInvite(event, item) {
@@ -215,40 +242,50 @@ function Notifications({ user }) {
     }
   }
 
-  async function handleBulkDelete() {
+  function handleBulkDelete() {
     if (selectedIds.length === 0) return;
-    if (
-      !window.confirm(
-        `Excluir ${selectedIds.length} ${
-          selectedIds.length === 1
-            ? "notificação selecionada"
-            : "notificações selecionadas"
-        }?`
-      )
-    ) {
-      return;
-    }
-
-    setBulkBusy(true);
-    setFeedback({ type: "", text: "" });
-    try {
-      await deleteNotifications(selectedIds);
-      if (activeNotificationId && selectedIds.includes(activeNotificationId)) {
-        setActiveNotificationId(null);
+    const count = selectedIds.length;
+    setConfirmModal({
+      title: "Excluir notificações selecionadas",
+      description: `Excluir ${count} ${
+        count === 1 ? "notificação selecionada" : "notificações selecionadas"
+      }?`,
+      confirmLabel: "Excluir selecionadas",
+      onConfirm: async () => {
+        setBulkBusy(true);
+        setFeedback({ type: "", text: "" });
+        try {
+          await deleteNotifications(selectedIds);
+          if (activeNotificationId && selectedIds.includes(activeNotificationId)) {
+            setActiveNotificationId(null);
+          }
+          setSelectedIds([]);
+          setConfirmModal(null);
+          setFeedback({
+            type: "success",
+            text: "Notificações selecionadas excluídas."
+          });
+        } catch {
+          setConfirmModal(null);
+          setFeedback({
+            type: "error",
+            text: "Erro ao excluir notificações selecionadas."
+          });
+        } finally {
+          setBulkBusy(false);
+        }
       }
-      setSelectedIds([]);
-      setFeedback({
-        type: "success",
-        text: "Notificações selecionadas excluídas."
-      });
-    } catch {
-      setFeedback({
-        type: "error",
-        text: "Erro ao excluir notificações selecionadas."
-      });
-    } finally {
-      setBulkBusy(false);
+    });
+  }
+
+  function getCategoryLabel(item) {
+    if (isClubInviteNotification(item)) {
+      return NOTIFICATION_CATEGORIES.invite;
     }
+    if (isSharedPostNotification(item)) {
+      return NOTIFICATION_CATEGORIES.shared_post || "Post compartilhado";
+    }
+    return NOTIFICATION_CATEGORIES[item.category] || "Notificação";
   }
 
   function renderInviteRightActions(item, isDetailView = false) {
@@ -291,7 +328,7 @@ function Notifications({ user }) {
       );
     }
 
-   return (
+    return (
       <div
         className={`ec-notif-invite-actions ${
           isDetailView ? "is-detail" : ""
@@ -341,7 +378,7 @@ function Notifications({ user }) {
             <p>
               {activeNotification
                 ? "Visualização detalhada da notificação selecionada."
-                : "Acompanhe convites para clubes, novidades das suas comunidades, respostas e avisos da sua conta."}
+                : "Acompanhe convites para clubes, posts compartilhados com você, respostas e avisos da sua conta."}
             </p>
           </div>
         </header>
@@ -374,10 +411,7 @@ function Notifications({ user }) {
               </button>
 
               <span className="ec-notif-category-pill">
-                {isClubInviteNotification(activeNotification)
-                  ? NOTIFICATION_CATEGORIES.invite
-                  : NOTIFICATION_CATEGORIES[activeNotification.category] ||
-                    "Notificação"}
+                {getCategoryLabel(activeNotification)}
               </span>
             </div>
 
@@ -386,12 +420,16 @@ function Notifications({ user }) {
                 <h2>{activeNotification.title}</h2>
                 <div className="ec-notif-detail-meta">
                   <span>{formatFullDateTime(activeNotification.createdAt)}</span>
-                  {activeNotification.actorName && (
+                  {(activeNotification.senderName ||
+                    activeNotification.actorName) && (
                     <>
                       <span>·</span>
                       <span>
                         Enviado por{" "}
-                        <strong>{activeNotification.actorName}</strong>
+                        <strong>
+                          {activeNotification.senderName ||
+                            activeNotification.actorName}
+                        </strong>
                       </span>
                     </>
                   )}
@@ -430,7 +468,9 @@ function Notifications({ user }) {
                       to={resolveNotificationLink(activeNotification)}
                       className="ec-notif-btn-primary"
                     >
-                      Acessar conteúdo →
+                      {isSharedPostNotification(activeNotification)
+                        ? activeNotification.actionLabel || "Ir para o post →"
+                        : "Acessar conteúdo →"}
                     </Link>
                   )}
 
@@ -545,6 +585,8 @@ function Notifications({ user }) {
                 {visibleNotifications.map((item) => {
                   const isSelected = selectedIds.includes(item.id);
                   const isInvite = isClubInviteNotification(item);
+                  const isSharedPost = isSharedPostNotification(item);
+                  const targetLink = resolveNotificationLink(item);
 
                   return (
                     <li
@@ -576,10 +618,7 @@ function Notifications({ user }) {
                               />
                             )}
                             <span className="ec-notif-category-pill">
-                              {isInvite
-                                ? NOTIFICATION_CATEGORIES.invite
-                                : NOTIFICATION_CATEGORIES[item.category] ||
-                                  "Notificação"}
+                              {getCategoryLabel(item)}
                             </span>
                             {item.clubName && (
                               <span className="ec-notif-club-tag">
@@ -610,6 +649,21 @@ function Notifications({ user }) {
                               {renderInviteRightActions(item)}
                             </div>
                           )}
+
+                          {!isInvite && isSharedPost && targetLink && (
+                            <div
+                              className="ec-notif-right-actions"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Link
+                                to={targetLink}
+                                className="ec-notif-btn-primary"
+                                onClick={() => markSingleReadSafely(item)}
+                              >
+                                {item.actionLabel || "Ir para o post →"}
+                              </Link>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </li>
@@ -618,6 +672,63 @@ function Notifications({ user }) {
               </ul>
             )}
           </>
+        )}
+
+        {confirmModal && (
+          <div
+            className="ec-report-overlay"
+            onClick={(event) => {
+              if (event.target === event.currentTarget && !bulkBusy) {
+                setConfirmModal(null);
+              }
+            }}
+          >
+            <section
+              className="ec-report-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="notif-confirm-title"
+            >
+              <div className="ec-report-head">
+                <div>
+                  <span className="ec-report-eyebrow">NOTIFICAÇÕES</span>
+                  <h2 id="notif-confirm-title">{confirmModal.title}</h2>
+                </div>
+                <button
+                  type="button"
+                  className="ec-report-close"
+                  aria-label="Fechar modal"
+                  disabled={bulkBusy}
+                  onClick={() => setConfirmModal(null)}
+                >
+                  ×
+                </button>
+              </div>
+
+              <p className="ec-report-subtitle" style={{ marginTop: "14px" }}>
+                {confirmModal.description}
+              </p>
+
+              <div className="ec-report-actions" style={{ marginTop: "20px" }}>
+                <button
+                  type="button"
+                  className="ec-report-btn-cancel"
+                  disabled={bulkBusy}
+                  onClick={() => setConfirmModal(null)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="ec-report-btn-submit"
+                  disabled={bulkBusy}
+                  onClick={() => confirmModal.onConfirm?.()}
+                >
+                  {bulkBusy ? "Excluindo..." : confirmModal.confirmLabel}
+                </button>
+              </div>
+            </section>
+          </div>
         )}
       </div>
     </main>
