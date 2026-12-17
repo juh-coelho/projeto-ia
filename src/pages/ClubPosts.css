@@ -1960,3 +1960,141 @@ textarea#manage-club-description,
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+
+/* Cards de denúncias no Gerenciar Clube */
+.ec-reports-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ec-report-card {
+  background-color: var(--ec-surface, #ffffff);
+  border: 1px solid var(--ec-border, #e7e2da);
+  border-radius: 16px;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ec-report-card.is-pending {
+  border-left: 4px solid #9e5a40;
+}
+
+.ec-report-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ec-report-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ec-report-status-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.ec-report-status-pill.is-pending {
+  background-color: #f7ece8;
+  color: #9e5a40;
+}
+
+.ec-report-status-pill.is-resolved {
+  background-color: #ebf1ee;
+  color: #2d4a3e;
+}
+
+.ec-report-status-pill.is-dismissed {
+  background-color: var(--ec-surface-subtle, #f4f0ea);
+  color: var(--ec-text-muted, #6e655d);
+}
+
+.ec-report-date {
+  font-size: 12px;
+  color: var(--ec-text-muted, #6e655d);
+}
+
+.ec-report-reason-title {
+  margin: 10px 0 4px;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--ec-text, #24201c);
+}
+
+.ec-report-user-details {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ec-text, #24201c);
+}
+
+.ec-report-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ec-report-preview-box {
+  background-color: var(--ec-bg, #faf8f5);
+  border: 1px solid var(--ec-border, #e7e2da);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ec-report-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ec-report-preview-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ec-text-muted, #6e655d);
+}
+
+.ec-report-open-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ec-accent, #2d4a3e);
+  text-decoration: none;
+}
+
+.ec-report-open-link:hover {
+  text-decoration: underline;
+}
+
+.ec-report-preview-title {
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--ec-text, #24201c);
+}
+
+.ec-report-preview-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ec-text-muted, #6e655d);
+  white-space: pre-line;
+}

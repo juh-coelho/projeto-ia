@@ -1224,11 +1224,37 @@ export async function getClubReports(clubId) {
     getDocs(query(collection(db, "commentReports"), where("clubId", "==", clubId)))
   ]);
 
-  const postReports = postReportsSnap.docs.map((d) => ({
+  const rawPostReports = postReportsSnap.docs.map((d) => ({
     id: d.id,
     targetType: "post",
     ...d.data()
   }));
+
+  const enrichedPostReports = await Promise.all(
+    rawPostReports.map(async (report) => {
+      if (report.targetPreview || report.targetTitle || !report.postId) {
+        return report;
+      }
+      try {
+        const postSnap = await getDoc(doc(db, "posts", report.postId));
+        if (postSnap.exists()) {
+          const postData = postSnap.data();
+          return {
+            ...report,
+            targetTitle: postData.title || "",
+            targetPreview: String(postData.content || "").slice(0, 260),
+            targetAuthorName: postData.authorName || ""
+          };
+        }
+      } catch {
+        // Ignora caso post já tenha sido apagado ou sem acesso
+      }
+      return {
+        ...report,
+        targetPreview: report.targetPreview || "Publicação indisponível ou já removida."
+      };
+    })
+  );
 
   const commentReports = commentReportsSnap.docs.map((d) => ({
     id: d.id,
@@ -1236,7 +1262,7 @@ export async function getClubReports(clubId) {
     ...d.data()
   }));
 
-  return [...postReports, ...commentReports];
+  return [...enrichedPostReports, ...commentReports];
 }
 
 // Excluir post ou comentário denunciado e marcar denúncia como resolvida.
@@ -1269,4 +1295,24 @@ export async function dismissClubReport(report) {
     status: "dismissed",
     resolvedAt: serverTimestamp()
   });
+}
+
+
+export async function deleteClubReport(report) {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error("Você precisa estar conectado.");
+  }
+
+  const clubSnap = await getDoc(doc(db, "clubs", report.clubId));
+  const clubData = clubSnap.exists() ? clubSnap.data() : null;
+  const admin = await isClubAdmin(report.clubId, clubData, currentUser.uid);
+
+  if (!admin) {
+    throw new Error("Somente administradores podem excluir denúncias.");
+  }
+
+  const colName =
+    report.targetType === "comment" ? "commentReports" : "postReports";
+  await deleteDoc(doc(db, colName, report.id));
 }

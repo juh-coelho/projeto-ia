@@ -13,7 +13,8 @@ import {
   sendClubInvite,
   getClubReports,
   deleteReportedContentAndResolve,
-  dismissClubReport
+  dismissClubReport,
+  deleteClubReport
 } from "../services/clubService";
 import "./ClubPosts.css";
 
@@ -43,7 +44,11 @@ function UserAvatar({ photoURL, name, size = 36 }) {
   return (
     <span
       className="ec-user-avatar"
-      style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.34)) }}
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.max(11, Math.round(size * 0.34))
+      }}
       aria-hidden="true"
     >
       {showPhoto ? (
@@ -73,6 +78,7 @@ function ManageClub({ user }) {
   const [deletingClub, setDeletingClub] = useState(false);
   const [activeTab, setActiveTab] = useState("info");
   const [feedback, setFeedback] = useState({ type: "", text: "" });
+  const [confirmModal, setConfirmModal] = useState(null);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -244,89 +250,89 @@ function ManageClub({ user }) {
     }
   }
 
-  async function handleExpelMember(member) {
-    if (
-      !window.confirm(
-        `Tem certeza de que deseja remover ${member.name} do clube?`
-      )
-    ) {
-      return;
-    }
+  function handleExpelMember(member) {
+    setConfirmModal({
+      eyebrow: "MEMBROS",
+      title: "Expulsar membro",
+      description: `Tem certeza de que deseja remover ${member.name} do clube?`,
+      confirmLabel: "Expulsar",
+      onConfirm: async () => {
+        setSaving(true);
+        setFeedback({ type: "", text: "" });
+        try {
+          await removeClubMember(clubId, member.userId);
+          await loadManagementData();
+          setFeedback({
+            type: "success",
+            text: `${member.name} foi removido do clube.`
+          });
+        } catch (error) {
+          setFeedback({
+            type: "error",
+            text: error.message || "Não foi possível remover o membro."
+          });
+        } finally {
+          setSaving(false);
+          setConfirmModal(null);
+        }
+      }
+    });
+  }
+
+  async function handleSendInvite(event) {
+    event.preventDefault();
+    if (!selectedInviteUserId) return;
 
     setSaving(true);
     setFeedback({ type: "", text: "" });
 
     try {
-      await removeClubMember(clubId, member.userId);
-      await loadManagementData();
+      await sendClubInvite(clubId, selectedInviteUserId);
+      setSelectedInviteUserId("");
+      setInviteQuery("");
       setFeedback({
         type: "success",
-        text: `${member.name} foi removido do clube.`
+        text: "Convite e notificação enviados com sucesso!"
       });
     } catch (error) {
+      console.error("ERRO NO handleSendInvite:", error);
       setFeedback({
         type: "error",
-        text: error.message || "Não foi possível remover o membro."
+        text: error.message || "Não foi possível enviar o convite."
       });
     } finally {
       setSaving(false);
     }
   }
 
-async function handleSendInvite(event) {
-  event.preventDefault();
-  console.log("1. handleSendInvite disparado. selectedInviteUserId:", selectedInviteUserId);
-  if (!selectedInviteUserId) return;
-
-  setSaving(true);
-  setFeedback({ type: "", text: "" });
-
-  try {
-    await sendClubInvite(clubId, selectedInviteUserId);
-    console.log("2. sendClubInvite concluiu com sucesso!");
-    setSelectedInviteUserId("");
-    setInviteQuery("");
-    setFeedback({
-      type: "success",
-      text: "Convite e notificação enviados com sucesso!"
+  function handleDeleteReported(report) {
+    setConfirmModal({
+      eyebrow: "MODERAÇÃO",
+      title: "Excluir conteúdo denunciado",
+      description:
+        "Esta ação exclui permanentemente o conteúdo denunciado e marca a denúncia como resolvida. Deseja continuar?",
+      confirmLabel: "Excluir conteúdo",
+      onConfirm: async () => {
+        setSaving(true);
+        setFeedback({ type: "", text: "" });
+        try {
+          await deleteReportedContentAndResolve(clubId, report);
+          await loadManagementData();
+          setFeedback({
+            type: "success",
+            text: "Conteúdo excluído e denúncia resolvida."
+          });
+        } catch (error) {
+          setFeedback({
+            type: "error",
+            text: error.message || "Erro ao excluir conteúdo denunciado."
+          });
+        } finally {
+          setSaving(false);
+          setConfirmModal(null);
+        }
+      }
     });
-  } catch (error) {
-    console.error("ERRO NO handleSendInvite:", error);
-    setFeedback({
-      type: "error",
-      text: error.message || "Não foi possível enviar o convite."
-    });
-  } finally {
-    setSaving(false);
-  }
-}
-  async function handleDeleteReported(report) {
-    if (
-      !window.confirm(
-        "Excluir permanentemente este conteúdo denunciado e resolver a denúncia?"
-      )
-    ) {
-      return;
-    }
-
-    setSaving(true);
-    setFeedback({ type: "", text: "" });
-
-    try {
-      await deleteReportedContentAndResolve(clubId, report);
-      await loadManagementData();
-      setFeedback({
-        type: "success",
-        text: "Conteúdo excluído e denúncia resolvida."
-      });
-    } catch (error) {
-      setFeedback({
-        type: "error",
-        text: error.message || "Erro ao excluir conteúdo denunciado."
-      });
-    } finally {
-      setSaving(false);
-    }
   }
 
   async function handleDismissReport(report) {
@@ -348,6 +354,36 @@ async function handleSendInvite(event) {
     } finally {
       setSaving(false);
     }
+  }
+
+  function handleDeleteReport(report) {
+    setConfirmModal({
+      eyebrow: "MODERAÇÃO",
+      title: "Excluir registro de denúncia",
+      description:
+        "Excluir permanentemente este registro de denúncia da lista? Esta ação não pode ser desfeita.",
+      confirmLabel: "Excluir registro",
+      onConfirm: async () => {
+        setSaving(true);
+        setFeedback({ type: "", text: "" });
+        try {
+          await deleteClubReport(report);
+          await loadManagementData();
+          setFeedback({
+            type: "success",
+            text: "Registro de denúncia excluído."
+          });
+        } catch (error) {
+          setFeedback({
+            type: "error",
+            text: error.message || "Não foi possível excluir a denúncia."
+          });
+        } finally {
+          setSaving(false);
+          setConfirmModal(null);
+        }
+      }
+    });
   }
 
   if (loading) {
@@ -618,10 +654,7 @@ async function handleSendInvite(event) {
                 Busque por nome, @usuário ou e-mail e escolha quem convidar.
               </p>
 
-              <form
-                className="ec-invite-form"
-                onSubmit={handleSendInvite}
-              >
+              <form className="ec-invite-form" onSubmit={handleSendInvite}>
                 <div className="ec-invite-search-row">
                   <label htmlFor="invite-search">Buscar pessoa</label>
                   <input
@@ -653,7 +686,8 @@ async function handleSendInvite(event) {
                         const handle = profile.username
                           ? `@${profile.username.replace(/^@/, "")}`
                           : "";
-                        const displayName = profile.name || handle || profile.id;
+                        const displayName =
+                          profile.name || handle || profile.id;
 
                         return (
                           <li key={profile.id}>
@@ -724,57 +758,148 @@ async function handleSendInvite(event) {
                 Nenhuma denúncia registrada neste clube.
               </p>
             ) : (
-              <div className="club-posts-list">
+              <div className="ec-reports-list">
                 {reports.map((report) => {
+                  const statusValue = report.status || "pending";
                   const isClosed =
-                    report.status === "resolved" ||
-                    report.status === "dismissed";
+                    statusValue === "resolved" || statusValue === "dismissed";
+
+                  const statusLabel =
+                    statusValue === "resolved"
+                      ? "Resolvida"
+                      : statusValue === "dismissed"
+                      ? "Dispensada"
+                      : "Pendente";
+
+                  const previewText =
+                    report.targetPreview ||
+                    report.contentPreview ||
+                    report.postContent ||
+                    "";
+
+                  const reportedAuthorId =
+                    report.targetAuthorId ||
+                    report.authorId ||
+                    report.userId ||
+                    "";
+                  const reportedMember = reportedAuthorId
+                    ? members.find((m) => m.userId === reportedAuthorId) || null
+                    : null;
+                  const canExpelReportedAuthor = Boolean(
+                    reportedMember &&
+                      reportedMember.userId !== club.creatorId &&
+                      reportedMember.userId !== user?.uid
+                  );
 
                   return (
-                    <article className="club-post-card" key={report.id}>
-                      <div className="post-card-top">
-                        <div>
-                          <span className="editorial-pill">
-                            {report.targetType === "comment"
-                              ? "Comentário denunciado"
-                              : "Publicação denunciada"}
-                          </span>
-                          <h3 style={{ margin: "8px 0 4px" }}>
+                    <article
+                      className={`ec-report-card is-${statusValue}`}
+                      key={report.id}
+                    >
+                      <div className="ec-report-card-top">
+                        <div className="ec-report-card-meta">
+                          <div className="ec-report-badges">
+                            <span className="editorial-pill">
+                              {report.targetType === "comment"
+                                ? "Comentário denunciado"
+                                : "Publicação denunciada"}
+                            </span>
+                            <span
+                              className={`ec-report-status-pill is-${statusValue}`}
+                            >
+                              {statusLabel}
+                            </span>
+                            <span className="ec-report-date">
+                              Em {formatDate(report.createdAt)}
+                            </span>
+                          </div>
+
+                          <h3 className="ec-report-reason-title">
                             Motivo: {report.reason || "Não especificado"}
                           </h3>
-                          <small style={{ color: "var(--ec-text-muted)" }}>
-                            Status: {report.status || "pending"} · Em{" "}
-                            {formatDate(report.createdAt)}
-                          </small>
+
+                          {report.details && (
+                            <p className="ec-report-user-details">
+                              <strong>Observação do denunciante:</strong>{" "}
+                              {report.details}
+                            </p>
+                          )}
                         </div>
 
-                        {!isClosed && (
-                          <div className="cycle-admin-actions">
+                        <div className="ec-report-card-actions">
+                          {!isClosed ? (
+                            <>
+                              <button
+                                type="button"
+                                className="ec-btn-expel"
+                                onClick={() => handleDeleteReported(report)}
+                                disabled={saving}
+                              >
+                                Excluir conteúdo
+                              </button>
+                              <button
+                                type="button"
+                                className="cycle-edit-button"
+                                onClick={() => handleDismissReport(report)}
+                                disabled={saving}
+                              >
+                                Dispensar
+                              </button>
+                            </>
+                          ) : (
                             <button
                               type="button"
-                              className="cycle-delete-button"
-                              onClick={() => handleDeleteReported(report)}
+                              className="ec-btn-expel"
+                              onClick={() => handleDeleteReport(report)}
                               disabled={saving}
                             >
-                              Excluir conteúdo
+                              Excluir
                             </button>
+                          )}
+
+                          {canExpelReportedAuthor && (
                             <button
                               type="button"
-                              className="cycle-edit-button"
-                              onClick={() => handleDismissReport(report)}
+                              className="ec-btn-expel"
+                              onClick={() => handleExpelMember(reportedMember)}
                               disabled={saving}
                             >
-                              Dispensar
+                              Expulsar autor
                             </button>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
 
-                      {report.targetPreview && (
-                        <p className="post-content" style={{ marginTop: 10 }}>
-                          {report.targetPreview}
+                      <div className="ec-report-preview-box">
+                        <div className="ec-report-preview-head">
+                          <span className="ec-report-preview-label">
+                            Conteúdo denunciado
+                            {report.targetAuthorName
+                              ? ` · por ${report.targetAuthorName}`
+                              : ""}
+                          </span>
+
+                          {report.targetType === "post" && report.postId && (
+                            <Link
+                              to={`/clube/${clubId}/post/${report.postId}`}
+                              className="ec-report-open-link"
+                            >
+                              Abrir publicação →
+                            </Link>
+                          )}
+                        </div>
+
+                        {report.targetTitle && (
+                          <strong className="ec-report-preview-title">
+                            {report.targetTitle}
+                          </strong>
+                        )}
+
+                        <p className="ec-report-preview-text">
+                          {previewText ||
+                            "Prévia não disponível para esta denúncia."}
                         </p>
-                      )}
+                      </div>
                     </article>
                   );
                 })}
@@ -783,6 +908,66 @@ async function handleSendInvite(event) {
           </section>
         )}
       </div>
+
+      {confirmModal && (
+        <div
+          className="ec-report-overlay"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !saving) {
+              setConfirmModal(null);
+            }
+          }}
+        >
+          <section
+            className="ec-report-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-modal-title"
+          >
+            <div className="ec-report-head">
+              <div>
+                <span className="ec-report-eyebrow">
+                  {confirmModal.eyebrow || "CONFIRMAÇÃO"}
+                </span>
+                <h2 id="confirm-modal-title">{confirmModal.title}</h2>
+              </div>
+              <button
+                type="button"
+                className="ec-report-close"
+                aria-label="Fechar modal"
+                onClick={() => setConfirmModal(null)}
+                disabled={saving}
+              >
+                ×
+              </button>
+            </div>
+
+            <p className="ec-report-subtitle" style={{ marginTop: "14px" }}>
+              {confirmModal.description}
+            </p>
+
+            <div className="ec-report-actions" style={{ marginTop: "20px" }}>
+              <button
+                type="button"
+                className="ec-report-btn-cancel"
+                onClick={() => setConfirmModal(null)}
+                disabled={saving}
+              >
+                Cancelar
+              </button>
+
+              <button
+                type="button"
+                className="ec-report-btn-submit"
+                onClick={() => confirmModal.onConfirm?.()}
+                disabled={saving}
+              >
+                {saving ? "Processando..." : confirmModal.confirmLabel}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

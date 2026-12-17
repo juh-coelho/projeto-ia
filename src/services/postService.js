@@ -16,7 +16,7 @@ import { db } from "../firebase";
 import { getPublicProfile } from "./userService";
 import { deletePostImage, savePostImage } from "./postImageService";
 import { getCycleAreaId, getGeneralAreaId } from "./clubService";
-
+import { createNotification } from "./notificationService";
 // ----------------------------------------
 // UTILITÁRIOS
 // ----------------------------------------
@@ -596,18 +596,92 @@ export async function reportPost(
     throw new Error("Selecione o motivo da denúncia.");
   }
 
+  let targetTitle = "";
+  let targetPreview = "";
+  let targetAuthorName = "";
+  let clubName = "Clube";
+
+  try {
+    const [postSnap, clubSnap] = await Promise.all([
+      getDoc(doc(db, "posts", postId)),
+      getDoc(doc(db, "clubs", clubId))
+    ]);
+
+    if (postSnap.exists()) {
+      const postData = postSnap.data();
+      targetTitle = postData.title || "";
+      targetPreview = String(postData.content || "").slice(0, 260);
+      targetAuthorName = postData.authorName || "";
+    }
+
+    if (clubSnap.exists()) {
+      clubName = clubSnap.data().name || "Clube";
+    }
+  } catch (error) {
+    console.warn("Aviso ao buscar dados auxiliares da denúncia:", error);
+  }
+
   await addDoc(collection(db, "postReports"), {
     postId,
     clubId,
     reportedBy: user.uid,
     reason,
     details: details.trim(),
+    targetTitle,
+    targetPreview,
+    targetAuthorName,
     status: "pending",
     createdAt: serverTimestamp()
   });
-}
 
-// ----------------------------------------
+  // Notifica os administradores do clube
+  try {
+    const adminIds = new Set();
+
+    if (clubId) {
+      const clubSnap = await getDoc(doc(db, "clubs", clubId));
+      if (clubSnap.exists() && clubSnap.data().creatorId) {
+        adminIds.add(clubSnap.data().creatorId);
+      }
+
+      const membersSnap = await getDocs(
+        query(collection(db, "clubMembers"), where("clubId", "==", clubId))
+      );
+
+      membersSnap.docs.forEach((d) => {
+        const data = d.data();
+        if (data.role === "admin" && data.userId) {
+          adminIds.add(data.userId);
+        }
+      });
+    }
+
+    const reporterName = await getAuthorName(user);
+    const shortReason = reason.trim();
+
+    await Promise.all(
+      [...adminIds].map((adminId) =>
+        createNotification({
+          recipientId: adminId,
+          actorId: user.uid,
+          actorName: reporterName,
+          category: "admin",
+          title: `Nova denúncia em "${clubName}"`,
+          message: `${reporterName} denunciou uma publicação por "${shortReason}"${
+            targetTitle ? ` (${targetTitle})` : ""
+          }.`,
+          clubId,
+          clubName,
+          postId,
+          postTitle: targetTitle,
+          link: `/clube/${clubId}/gerenciar`
+        })
+      )
+    );
+  } catch (error) {
+    console.error("Erro ao notificar administradores sobre denúncia:", error);
+  }
+}// ----------------------------------------
 // BUSCA DE USUÁRIOS
 // ----------------------------------------
 
