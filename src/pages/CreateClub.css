@@ -178,3 +178,29 @@ main:has(form button[type="submit"]) form button[type="submit"]:active {
     width: 100%;
   }
 }
+
+
+/* Força largura total na página e no formulário de Criar clube */
+.create-club-page,
+.create-club-page form,
+.create-club-page .create-club-card {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+
+.create-club-page {
+  width: 100%;
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 28px 20px 64px;
+  box-sizing: border-box;
+}
+
+.create-club-page form {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}

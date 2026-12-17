@@ -291,7 +291,7 @@ function Notifications({ user }) {
       );
     }
 
-    return (
+   return (
       <div
         className={`ec-notif-invite-actions ${
           isDetailView ? "is-detail" : ""
@@ -312,7 +312,7 @@ function Notifications({ user }) {
           disabled={isBusy}
           onClick={(e) => handleDeclineInvite(e, item)}
         >
-          Recusar
+          {isBusy ? "Recusando..." : "Recusar convite"}
         </button>
       </div>
     );

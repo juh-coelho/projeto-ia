@@ -27,6 +27,38 @@ function formatDate(timestamp) {
   return date.toLocaleDateString("pt-BR");
 }
 
+function getInitials(label = "") {
+  const clean = String(label).replace(/^@/, "").trim();
+  if (!clean) return "U";
+  const parts = clean.split(/\s+/);
+  return parts.length >= 2
+    ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+    : clean.slice(0, 2).toUpperCase();
+}
+
+function UserAvatar({ photoURL, name, size = 36 }) {
+  const [imgError, setImgError] = useState(false);
+  const showPhoto = Boolean(photoURL) && !imgError;
+
+  return (
+    <span
+      className="ec-user-avatar"
+      style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.34)) }}
+      aria-hidden="true"
+    >
+      {showPhoto ? (
+        <img
+          src={photoURL}
+          alt={name || "Usuário"}
+          onError={() => setImgError(true)}
+        />
+      ) : (
+        getInitials(name)
+      )}
+    </span>
+  );
+}
+
 function ManageClub({ user }) {
   const { clubId } = useParams();
   const navigate = useNavigate();
@@ -123,10 +155,22 @@ function ManageClub({ user }) {
       .filter((p) => !memberIds.has(p.id))
       .filter((p) => {
         if (!q) return true;
-        const label = `${p.name || ""} ${p.username || ""} ${p.id}`.toLowerCase();
-        return label.includes(q);
+        const searchable = [
+          p.name || "",
+          p.username || "",
+          p.email || "",
+          p.id || ""
+        ]
+          .join(" ")
+          .toLowerCase();
+        return searchable.includes(q);
       });
   }, [allProfiles, memberIds, inviteQuery]);
+
+  const selectedProfile = useMemo(
+    () => allProfiles.find((p) => p.id === selectedInviteUserId) || null,
+    [allProfiles, selectedInviteUserId]
+  );
 
   async function handleSaveClubInfo(event) {
     event.preventDefault();
@@ -229,30 +273,33 @@ function ManageClub({ user }) {
     }
   }
 
-  async function handleSendInvite(event) {
-    event.preventDefault();
-    if (!selectedInviteUserId) return;
+async function handleSendInvite(event) {
+  event.preventDefault();
+  console.log("1. handleSendInvite disparado. selectedInviteUserId:", selectedInviteUserId);
+  if (!selectedInviteUserId) return;
 
-    setSaving(true);
-    setFeedback({ type: "", text: "" });
+  setSaving(true);
+  setFeedback({ type: "", text: "" });
 
-    try {
-      await sendClubInvite(clubId, selectedInviteUserId);
-      setSelectedInviteUserId("");
-      setFeedback({
-        type: "success",
-        text: "Convite enviado com sucesso!"
-      });
-    } catch (error) {
-      setFeedback({
-        type: "error",
-        text: error.message || "Não foi possível enviar o convite."
-      });
-    } finally {
-      setSaving(false);
-    }
+  try {
+    await sendClubInvite(clubId, selectedInviteUserId);
+    console.log("2. sendClubInvite concluiu com sucesso!");
+    setSelectedInviteUserId("");
+    setInviteQuery("");
+    setFeedback({
+      type: "success",
+      text: "Convite e notificação enviados com sucesso!"
+    });
+  } catch (error) {
+    console.error("ERRO NO handleSendInvite:", error);
+    setFeedback({
+      type: "error",
+      text: error.message || "Não foi possível enviar o convite."
+    });
+  } finally {
+    setSaving(false);
   }
-
+}
   async function handleDeleteReported(report) {
     if (
       !window.confirm(
@@ -518,6 +565,11 @@ function ManageClub({ user }) {
                   return (
                     <li key={member.id} className="editorial-member-item">
                       <div className="editorial-member-left">
+                        <UserAvatar
+                          photoURL={member.photoURL}
+                          name={member.name}
+                          size={36}
+                        />
                         <div className="editorial-member-text">
                           <strong>
                             {member.name}{" "}
@@ -536,7 +588,7 @@ function ManageClub({ user }) {
                         <div className="cycle-admin-actions">
                           <button
                             type="button"
-                            className="cycle-edit-button"
+                            className="ec-btn-promote"
                             onClick={() => handleToggleRole(member)}
                             disabled={saving}
                           >
@@ -546,7 +598,7 @@ function ManageClub({ user }) {
                           </button>
                           <button
                             type="button"
-                            className="cycle-delete-button"
+                            className="ec-btn-expel"
                             onClick={() => handleExpelMember(member)}
                             disabled={saving}
                           >
@@ -563,38 +615,94 @@ function ManageClub({ user }) {
             <section className="editorial-side-card">
               <h3>Enviar convite</h3>
               <p className="editorial-side-description">
-                Convide usuários que ainda não participam do clube.
+                Busque por nome, @usuário ou e-mail e escolha quem convidar.
               </p>
 
               <form
-                className="cycle-create-form"
-                style={{ border: "none", padding: "12px 0 0" }}
+                className="ec-invite-form"
                 onSubmit={handleSendInvite}
               >
-                <label htmlFor="invite-search">Buscar usuário</label>
-                <input
-                  id="invite-search"
-                  type="text"
-                  placeholder="Nome ou @usuário..."
-                  value={inviteQuery}
-                  onChange={(e) => setInviteQuery(e.target.value)}
-                />
+                <div className="ec-invite-search-row">
+                  <label htmlFor="invite-search">Buscar pessoa</label>
+                  <input
+                    id="invite-search"
+                    type="text"
+                    placeholder="Nome, @usuário ou e-mail..."
+                    value={inviteQuery}
+                    onChange={(e) => setInviteQuery(e.target.value)}
+                  />
+                </div>
 
-                <label htmlFor="invite-user-select">Selecionar pessoa</label>
-                <select
-                  id="invite-user-select"
-                  value={selectedInviteUserId}
-                  onChange={(e) => setSelectedInviteUserId(e.target.value)}
-                >
-                  <option value="">Escolha um usuário...</option>
-                  {invitableUsers.map((profile) => (
-                    <option key={profile.id} value={profile.id}>
-                      {profile.username
-                        ? `@${profile.username.replace(/^@/, "")}`
-                        : profile.name || profile.id}
-                    </option>
-                  ))}
-                </select>
+                <div className="ec-invite-picker-wrap">
+                  <span className="ec-invite-picker-label">
+                    Selecionar pessoa ({invitableUsers.length})
+                  </span>
+
+                  {invitableUsers.length === 0 ? (
+                    <p className="ec-invite-empty">
+                      Nenhum usuário disponível encontrado.
+                    </p>
+                  ) : (
+                    <ul
+                      className="ec-invite-candidate-list"
+                      role="listbox"
+                      aria-label="Usuários encontrados"
+                    >
+                      {invitableUsers.map((profile) => {
+                        const isSelected = profile.id === selectedInviteUserId;
+                        const handle = profile.username
+                          ? `@${profile.username.replace(/^@/, "")}`
+                          : "";
+                        const displayName = profile.name || handle || profile.id;
+
+                        return (
+                          <li key={profile.id}>
+                            <button
+                              type="button"
+                              className={`ec-invite-candidate ${
+                                isSelected ? "is-selected" : ""
+                              }`}
+                              onClick={() =>
+                                setSelectedInviteUserId(
+                                  isSelected ? "" : profile.id
+                                )
+                              }
+                            >
+                              <UserAvatar
+                                photoURL={profile.photoURL}
+                                name={displayName}
+                                size={36}
+                              />
+                              <span className="ec-invite-candidate-info">
+                                <strong>{displayName}</strong>
+                                <small>
+                                  {[handle, profile.email]
+                                    .filter(Boolean)
+                                    .join(" · ") || "Membro da plataforma"}
+                                </small>
+                              </span>
+                              <span className="ec-invite-check">
+                                {isSelected ? "Selecionado" : "Escolher"}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+
+                {selectedProfile && (
+                  <p className="ec-invite-selected-hint">
+                    Convidando:{" "}
+                    <strong>
+                      {selectedProfile.name ||
+                        (selectedProfile.username
+                          ? `@${selectedProfile.username.replace(/^@/, "")}`
+                          : selectedProfile.id)}
+                    </strong>
+                  </p>
+                )}
 
                 <div className="cycle-form-actions">
                   <button

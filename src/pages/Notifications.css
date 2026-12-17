@@ -524,3 +524,24 @@
   font-size: 14px;
   color: var(--ec-text-muted, #5c635e);
 }
+
+.ec-notif-invite-actions .ec-notif-btn-primary {
+  background-color: #2d4a3e;
+  border-color: #2d4a3e;
+  color: #faf8f5;
+}
+
+.ec-notif-invite-actions .ec-notif-btn-primary:hover:not(:disabled) {
+  background-color: #21382f;
+}
+
+.ec-notif-invite-actions .ec-notif-btn-secondary {
+  background-color: #fef2f2;
+  border-color: rgba(185, 28, 28, 0.35);
+  color: #b91c1c;
+}
+
+.ec-notif-invite-actions .ec-notif-btn-secondary:hover:not(:disabled) {
+  background-color: #b91c1c;
+  color: #ffffff;
+}

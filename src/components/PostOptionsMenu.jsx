@@ -1,6 +1,14 @@
-
 import { useState } from "react";
 import { reportPost } from "../services/postService";
+
+const REPORT_REASONS = [
+  "Conteúdo ofensivo ou abusivo",
+  "Discurso de ódio ou discriminação",
+  "Spam ou propaganda",
+  "Informação enganosa",
+  "Conteúdo inadequado",
+  "Outro"
+];
 
 function PostOptionsMenu({
   post,
@@ -19,6 +27,16 @@ function PostOptionsMenu({
   const [details, setDetails] = useState("");
   const [reporting, setReporting] = useState(false);
   const [reportMessage, setReportMessage] = useState("");
+  const [reportSuccess, setReportSuccess] = useState(false);
+
+  function closeReportModal() {
+    if (reporting) return;
+    setShowReportModal(false);
+    setReason("");
+    setDetails("");
+    setReportMessage("");
+    setReportSuccess(false);
+  }
 
   async function handleReport(event) {
     event.preventDefault();
@@ -37,18 +55,11 @@ function PostOptionsMenu({
     setReportMessage("");
 
     try {
-      await reportPost(
-        post.id,
-        post.clubId,
-        user,
-        reason,
-        details.trim()
-      );
-
-      setShowReportModal(false);
-      setReason("");
-      setDetails("");
-      setOpen(false);
+      await reportPost(post.id, post.clubId, user, reason, details.trim());
+      setReportSuccess(true);
+      setTimeout(() => {
+        closeReportModal();
+      }, 1200);
     } catch (error) {
       console.error("Erro ao denunciar publicação:", error);
       setReportMessage(
@@ -105,19 +116,13 @@ function PostOptionsMenu({
           <div className="post-options-dropdown">
             {canPin && (
               <div className="post-options-group">
-                <button
-                  type="button"
-                  onClick={handlePin}
-                >
+                <button type="button" onClick={handlePin}>
                   {post.isPinned
                     ? "Desafixar publicação"
                     : "Fixar publicação"}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={handleFeature}
-                >
+                <button type="button" onClick={handleFeature}>
                   {post.isFeatured
                     ? "Tirar destaque"
                     : "Destacar publicação"}
@@ -148,10 +153,7 @@ function PostOptionsMenu({
             )}
 
             {canShare && (
-              <button
-                type="button"
-                onClick={handleShare}
-              >
+              <button type="button" onClick={handleShare}>
                 Compartilhar
               </button>
             )}
@@ -161,98 +163,107 @@ function PostOptionsMenu({
 
       {showReportModal && (
         <div
-          className="post-modal-overlay"
+          className="ec-report-overlay"
           onClick={(event) => {
-            if (event.target === event.currentTarget && !reporting) {
-              setShowReportModal(false);
+            if (event.target === event.currentTarget) {
+              closeReportModal();
             }
           }}
         >
           <section
-            className="post-modal"
+            className="ec-report-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="report-modal-title"
           >
-            <h2 id="report-modal-title">
-              Denunciar publicação
-            </h2>
-
-            <p>
-              Selecione o motivo que melhor descreve o problema.
-            </p>
-
-            <form onSubmit={handleReport}>
-              <label htmlFor="report-reason">
-                Motivo da denúncia
-              </label>
-
-              <select
-                id="report-reason"
-                value={reason}
-                onChange={(event) => {
-                  setReason(event.target.value);
-                  setReportMessage("");
-                }}
-                required
-              >
-                <option value="">Selecione um motivo</option>
-                <option value="Conteúdo ofensivo ou abusivo">
-                  Conteúdo ofensivo ou abusivo
-                </option>
-                <option value="Discurso de ódio ou discriminação">
-                  Discurso de ódio ou discriminação
-                </option>
-                <option value="Spam ou propaganda">
-                  Spam ou propaganda
-                </option>
-                <option value="Informação enganosa">
-                  Informação enganosa
-                </option>
-                <option value="Conteúdo inadequado">
-                  Conteúdo inadequado
-                </option>
-                <option value="Outro">Outro</option>
-              </select>
-
-              <label htmlFor="report-details">
-                Detalhes adicionais (opcional)
-              </label>
-
-              <textarea
-                id="report-details"
-                value={details}
-                onChange={(event) => setDetails(event.target.value)}
-                placeholder="Explique melhor o que aconteceu..."
-                rows={4}
-              />
-
-              {reportMessage && (
-                <p className="post-modal-message">
-                  {reportMessage}
-                </p>
-              )}
-
-              <div className="post-modal-actions">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowReportModal(false);
-                    setReportMessage("");
-                  }}
-                  disabled={reporting}
-                >
-                  Cancelar
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={reporting || !reason}
-                >
-                  {reporting ? "Enviando..." : "Enviar denúncia"}
-                </button>
+            <div className="ec-report-head">
+              <div>
+                <span className="ec-report-eyebrow">MODERAÇÃO</span>
+                <h2 id="report-modal-title">Denunciar publicação</h2>
               </div>
-            </form>
+              <button
+                type="button"
+                className="ec-report-close"
+                aria-label="Fechar modal"
+                onClick={closeReportModal}
+                disabled={reporting}
+              >
+                ×
+              </button>
+            </div>
+
+            {reportSuccess ? (
+              <div className="ec-report-success">
+                <strong>Denúncia enviada!</strong>
+                <p>A equipe de administração do clube irá analisar este conteúdo.</p>
+              </div>
+            ) : (
+              <form className="ec-report-form" onSubmit={handleReport}>
+                <p className="ec-report-subtitle">
+                  Selecione o motivo que melhor descreve o problema nesta
+                  publicação.
+                </p>
+
+                <div className="ec-report-reasons" role="radiogroup" aria-label="Motivo da denúncia">
+                  {REPORT_REASONS.map((item) => {
+                    const active = reason === item;
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        className={`ec-report-reason-chip ${
+                          active ? "is-selected" : ""
+                        }`}
+                        onClick={() => {
+                          setReason(item);
+                          setReportMessage("");
+                        }}
+                      >
+                        {item}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <label className="ec-report-label" htmlFor="report-details">
+                  Detalhes adicionais {reason === "Outro" ? "(obrigatório)" : "(opcional)"}
+                </label>
+
+                <textarea
+                  id="report-details"
+                  className="ec-report-textarea"
+                  value={details}
+                  onChange={(event) => setDetails(event.target.value)}
+                  placeholder="Explique melhor o que aconteceu..."
+                  rows={3}
+                />
+
+                {reportMessage && (
+                  <p className="ec-report-error">{reportMessage}</p>
+                )}
+
+                <div className="ec-report-actions">
+                  <button
+                    type="button"
+                    className="ec-report-btn-cancel"
+                    onClick={closeReportModal}
+                    disabled={reporting}
+                  >
+                    Cancelar
+                  </button>
+
+                  <button
+                    type="submit"
+                    className="ec-report-btn-submit"
+                    disabled={reporting || !reason}
+                  >
+                    {reporting ? "Enviando..." : "Enviar denúncia"}
+                  </button>
+                </div>
+              </form>
+            )}
           </section>
         </div>
       )}

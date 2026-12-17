@@ -1900,7 +1900,7 @@ function ClubDetails({ user }) {
                                 )}
                               </div>
 
-                              {isMember && user && (
+                              {user && (
                                 <PostOptionsMenu
                                   post={post}
                                   user={user}
@@ -1910,9 +1910,7 @@ function ClubDetails({ user }) {
                                   canPin={isAdmin}
                                   onDelete={() => handleDeletePost(post)}
                                   onTogglePin={() => handleTogglePin(post)}
-                                  onToggleFeature={() =>
-                                    handleToggleFeature(post)
-                                  }
+                                  onToggleFeature={() => handleToggleFeature(post)}
                                 />
                               )}
                             </div>
