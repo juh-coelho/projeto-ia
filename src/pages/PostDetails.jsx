@@ -20,6 +20,7 @@ import FormattedContent from "../components/FormattedContent";
 import PostOptionsMenu from "../components/PostOptionsMenu";
 import PostImage from "../components/common/PostImage";
 import LikeButton from "../components/LikeButton";
+import PollBlock from "../components/PollBlock";
 
 import "./PostDetails.css";
 
@@ -236,6 +237,11 @@ function PostDetails({ user }) {
     if (updatedPost) {
       setPost(updatedPost);
     }
+  }
+
+  function handlePollUpdated(targetPostId, updatedPoll) {
+    if (targetPostId !== postId) return;
+    setPost((prev) => (prev ? { ...prev, poll: updatedPoll } : prev));
   }
 
   async function handleCreateComment(event) {
@@ -717,6 +723,17 @@ function PostDetails({ user }) {
               <span key={tag}>#{tag}</span>
             ))}
           </div>
+        )}
+
+        {post.poll && !showSpoilerModal && (
+        <PollBlock
+            postId={post.id}
+            poll={post.poll}
+            currentUserId={user?.uid}
+            authorId={post.authorId}
+            isMember={isMember}
+            onPollUpdated={handlePollUpdated}
+          />
         )}
 
         <div

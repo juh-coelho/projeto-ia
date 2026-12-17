@@ -17,6 +17,15 @@ import { getPublicProfile } from "./userService";
 import { deletePostImage, savePostImage } from "./postImageService";
 import { getCycleAreaId, getGeneralAreaId } from "./clubService";
 import { createNotification } from "./notificationService";
+import {
+  buildPollPayload,
+  normalizePoll,
+  subscribeToClubPost,
+  voteOnPoll
+} from "./pollService";
+
+export { buildPollPayload, normalizePoll, subscribeToClubPost, voteOnPoll };
+
 // ----------------------------------------
 // UTILITÁRIOS
 // ----------------------------------------
@@ -86,6 +95,14 @@ function getPostAreaData(post) {
   };
 }
 
+function hydratePost(post) {
+  if (!post) return null;
+  return {
+    ...post,
+    poll: normalizePoll(post.poll)
+  };
+}
+
 async function withCurrentAuthorNames(
   items,
   idField,
@@ -137,10 +154,12 @@ export async function getClubPosts(
 
   const snapshot = await getDocs(postsQuery);
 
-  const posts = snapshot.docs.map((document) => ({
-    id: document.id,
-    ...document.data()
-  }));
+  const posts = snapshot.docs.map((document) =>
+    hydratePost({
+      id: document.id,
+      ...document.data()
+    })
+  );
 
   const filteredPosts = posts.filter((post) => {
     const postAreaType = post.areaType || "general";
@@ -172,10 +191,10 @@ export async function getClubPost(postId) {
     return null;
   }
 
-  const post = {
+  const post = hydratePost({
     id: snapshot.id,
     ...snapshot.data()
-  };
+  });
 
   const [postWithName] = await withCurrentAuthorNames(
     [post],
@@ -241,6 +260,10 @@ export async function createClubPost(clubId, user, postData) {
     areaId = getCycleAreaId(clubId, cycleId);
   }
 
+  const poll = postData.poll
+    ? normalizePoll(postData.poll) || buildPollPayload(postData.poll)
+    : null;
+
   const authorName = await getAuthorName(user);
   const image = postData.image || null;
 
@@ -258,6 +281,7 @@ export async function createClubPost(clubId, user, postData) {
     hasSpoiler,
     spoilerDescription,
     hasImage: Boolean(image),
+    poll,
     likesCount: 0,
     isPinned: false,
     isFeatured: false,
@@ -753,7 +777,9 @@ export async function reportPost(
   } catch (error) {
     console.error("Erro ao notificar administradores sobre denúncia:", error);
   }
-}// ----------------------------------------
+}
+
+// ----------------------------------------
 // BUSCA DE USUÁRIOS
 // ----------------------------------------
 
@@ -869,8 +895,6 @@ export async function deleteSharedPost(shareId) {
   await deleteDoc(doc(db, "sharedPosts", shareId));
 }
 
-
-
 // ----------------------------------------
 // BUSCA DE PUBLICAÇÕES (FEED / BUSCA GLOBAL)
 // ----------------------------------------
@@ -892,10 +916,12 @@ export async function searchAccessiblePosts(
   const term = String(searchTerm || "").trim().toLowerCase();
 
   const matches = snapshot.docs
-    .map((document) => ({
-      id: document.id,
-      ...document.data()
-    }))
+    .map((document) =>
+      hydratePost({
+        id: document.id,
+        ...document.data()
+      })
+    )
     .filter((post) => {
       const club = clubMap.get(post.clubId);
       if (!club) return false;
@@ -942,10 +968,12 @@ export async function getAllClubPosts(clubId) {
 
   const snapshot = await getDocs(postsQuery);
 
-  const posts = snapshot.docs.map((document) => ({
-    id: document.id,
-    ...document.data()
-  }));
+  const posts = snapshot.docs.map((document) =>
+    hydratePost({
+      id: document.id,
+      ...document.data()
+    })
+  );
 
   return sortPosts(posts);
 }

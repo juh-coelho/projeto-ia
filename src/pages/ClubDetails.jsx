@@ -40,6 +40,7 @@ import "./ClubPosts.css";
 import PostOptionsMenu from "../components/PostOptionsMenu";
 import FormattedContent from "../components/FormattedContent";
 import LikeButton from "../components/LikeButton";
+import PollBlock from "../components/PollBlock";
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
@@ -252,6 +253,14 @@ function ClubDetails({ user }) {
 
   function markCoverAsBroken(key) {
     setBrokenCoverIds((prev) => ({ ...prev, [key]: true }));
+  }
+
+  function handlePollUpdated(postId, updatedPoll) {
+    setPosts((prev) =>
+      prev.map((item) =>
+        item.id === postId ? { ...item, poll: updatedPoll } : item
+      )
+    );
   }
 
   useEffect(() => {
@@ -1971,6 +1980,17 @@ function ClubDetails({ user }) {
                               </div>
                             )}
                           </Link>
+
+                          {post.poll && (
+                           <PollBlock
+                          postId={post.id}
+                          poll={post.poll}
+                          currentUserId={user?.uid}
+                          authorId={post.authorId}
+                          isMember={isMember}
+                          onPollUpdated={handlePollUpdated}
+                        />
+                          )}
 
                           <div
                             style={{

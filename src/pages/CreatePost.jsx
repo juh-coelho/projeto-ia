@@ -13,6 +13,7 @@ import {
 } from "../services/clubService";
 
 import { createClubPost } from "../services/postService";
+import { buildPollPayload } from "../services/pollService";
 import PostImagePicker from "../components/common/PostImagePicker";
 import { getPostOptions } from "../data/postCategories";
 import RichTextEditor from "../components/RichTextEditor";
@@ -46,6 +47,13 @@ function CreatePost({ user }) {
   const [spoilerDescription, setSpoilerDescription] = useState("");
 
   const [postImage, setPostImage] = useState(null);
+
+  // Estados da votação
+  const [pollEnabled, setPollEnabled] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState("");
+  const [allowMultiple, setAllowMultiple] = useState(false);
+  const [pollOptions, setPollOptions] = useState(["", ""]);
+  const [pollClosesAt, setPollClosesAt] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
@@ -153,6 +161,38 @@ function CreatePost({ user }) {
     );
   }
 
+  function handlePollToggle(enabled) {
+    setPollEnabled(enabled);
+    setMessage("");
+    if (!enabled) {
+      setPollQuestion("");
+      setAllowMultiple(false);
+      setPollOptions(["", ""]);
+      setPollClosesAt("");
+    }
+  }
+
+  function handlePollOptionChange(index, value) {
+    setPollOptions((prev) =>
+      prev.map((item, idx) => (idx === index ? value : item))
+    );
+  }
+
+  function handleAddPollOption() {
+    if (pollOptions.length >= 10) return;
+    setPollOptions((prev) => [...prev, ""]);
+  }
+
+  function handleRemovePollOption(index) {
+    if (pollOptions.length <= 2) return;
+    setPollOptions((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  const validPollOptionsCount = pollOptions.filter(
+    (opt) => opt.trim().length > 0
+  ).length;
+  const isPollValid = !pollEnabled || validPollOptionsCount >= 2;
+
   async function handleSubmit(event) {
     event.preventDefault();
 
@@ -163,10 +203,25 @@ function CreatePost({ user }) {
       return;
     }
 
+    if (pollEnabled && validPollOptionsCount < 2) {
+      setMessage("Adicione pelo menos 2 opções válidas para a votação.");
+      return;
+    }
+
     setPublishing(true);
     setMessage("");
 
     try {
+      const pollData = pollEnabled
+        ? buildPollPayload({
+            enabled: true,
+            question: pollQuestion,
+            allowMultiple,
+            options: pollOptions,
+            closesAt: pollClosesAt || null
+          })
+        : null;
+
       await createClubPost(clubId, user, {
         title,
         content,
@@ -176,7 +231,8 @@ function CreatePost({ user }) {
         cycleId,
         hasSpoiler,
         spoilerDescription: hasSpoiler ? spoilerDescription.trim() : null,
-        image: postImage || null
+        image: postImage || null,
+        poll: pollData
       });
 
       navigate(backUrl);
@@ -331,6 +387,112 @@ function CreatePost({ user }) {
             )}
           </div>
 
+          <div className="ec-poll-builder">
+            <div className="ec-poll-builder-header">
+              <div>
+                <span className="ec-poll-builder-title">
+                  Votação na publicação
+                </span>
+                <p className="ec-poll-builder-hint">
+                  Adicione uma enquete para os membros do clube votarem.
+                </p>
+              </div>
+
+              <label className="ec-poll-switch">
+                <input
+                  type="checkbox"
+                  checked={pollEnabled}
+                  onChange={(event) => handlePollToggle(event.target.checked)}
+                />
+                <span>{pollEnabled ? "Ativada" : "Desativada"}</span>
+              </label>
+            </div>
+
+            {pollEnabled && (
+              <div className="ec-poll-builder-body">
+                <label className="ec-poll-field">
+                  <span>Pergunta da votação (opcional)</span>
+                  <input
+                    type="text"
+                    value={pollQuestion}
+                    onChange={(event) => setPollQuestion(event.target.value)}
+                    placeholder="Ex.: Qual será a próxima leitura ou escolha do grupo?"
+                    maxLength={160}
+                  />
+                </label>
+
+                <div className="ec-poll-mode-row">
+                  <button
+                    type="button"
+                    className={`ec-poll-mode-btn ${!allowMultiple ? "is-active" : ""}`}
+                    onClick={() => setAllowMultiple(false)}
+                  >
+                    Voto único
+                  </button>
+                  <button
+                    type="button"
+                    className={`ec-poll-mode-btn ${allowMultiple ? "is-active" : ""}`}
+                    onClick={() => setAllowMultiple(true)}
+                  >
+                    Múltipla escolha
+                  </button>
+                </div>
+
+                <div className="ec-poll-options-list">
+                  {pollOptions.map((optionText, index) => (
+                    <div key={index} className="ec-poll-option-input-row">
+                      <input
+                        type="text"
+                        value={optionText}
+                        onChange={(event) =>
+                          handlePollOptionChange(index, event.target.value)
+                        }
+                        placeholder={`Opção ${index + 1}`}
+                        maxLength={120}
+                      />
+                      {pollOptions.length > 2 && (
+                        <button
+                          type="button"
+                          className="ec-poll-remove-opt-btn"
+                          onClick={() => handleRemovePollOption(index)}
+                          aria-label={`Remover opção ${index + 1}`}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {!isPollValid && (
+                  <p className="ec-poll-error">
+                    Preencha pelo menos 2 opções para ativar a votação.
+                  </p>
+                )}
+
+                <div className="ec-poll-builder-footer">
+                  <button
+                    type="button"
+                    className="ec-poll-add-opt-btn"
+                    onClick={handleAddPollOption}
+                    disabled={pollOptions.length >= 10}
+                  >
+                    + Adicionar opção
+                  </button>
+
+                  <label className="ec-poll-date-field">
+                    <span>Encerrar em (opcional)</span>
+                    <input
+                      type="datetime-local"
+                      value={pollClosesAt}
+                      onChange={(event) => setPollClosesAt(event.target.value)}
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="create-post-image">
             <label>Imagem (opcional)</label>
 
@@ -427,7 +589,8 @@ function CreatePost({ user }) {
                 publishing ||
                 !title.trim() ||
                 !content.trim() ||
-                !category
+                !category ||
+                !isPollValid
               }
             >
               {publishing ? "Publicando..." : "Publicar"}
