@@ -28,6 +28,25 @@ button {
   cursor: pointer;
 }
 
+/* Garante que o <main> da tela de autenticação não seja estreitado por main:has(form button[type="submit"]) */
+main:has(form button[type="submit"]) {
+  max-width: none;
+  width: 100%;
+}
+
+/* Mantém o container interno do card de login/cadastro com a largura desejada */
+main:has(form button[type="submit"]) .auth-card,
+main:has(form button[type="submit"]) .auth-shell,
+main:has(form button[type="submit"]) form {
+  max-width: 460px; /* ajuste para a largura do seu card de auth */
+  width: 100%;
+}
+
+/* Deixa o campo Nome com o mesmo fundo dos outros campos */
+main:has(form button[type="submit"]) form input[type="text"] {
+  background: var(--ec-surface, #FFFFFF);
+}
+
 .auth-loading {
   padding: 32px;
   text-align: center;

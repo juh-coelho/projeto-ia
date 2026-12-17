@@ -327,11 +327,11 @@ function App() {
             </div>
           </div>
 
-          <blockquote className="ec-auth-quote">
+      <blockquote className="ec-auth-quote">
             <p>
-              “Ler é, antes de mais nada, um encontro.”
+              “Nós lemos para saber que não estamos sós.”
             </p>
-            <footer>— Machado de Assis</footer>
+            <footer>— William Nicholson</footer>
           </blockquote>
         </aside>
 

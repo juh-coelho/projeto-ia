@@ -8,6 +8,10 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
   min-width: 320px;
@@ -26,3 +30,4 @@ h1, h2, h3 {
 p {
   margin: 0;
 }
+

@@ -1,0 +1,180 @@
+/* Container principal da tela Criar clube */
+main:has(form button[type="submit"]) {
+    max-width: 780px;
+  margin: 0 auto;
+  padding: 28px 20px 64px;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--ec-text, #24201C);
+}
+
+main:has(form button[type="submit"]) h1 {
+  margin: 0 0 22px;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 2rem;
+  font-weight: 500;
+  color: var(--ec-text, #24201C);
+}
+ 
+ 
+ .create-club-page {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 28px 20px 64px;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--ec-text, #24201C);
+}
+
+.create-club-page form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px;
+}
+
+.create-club-page form input[type="text"],
+.create-club-page form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--ec-border-strong, #D4CEC3);
+  background: var(--ec-bg, #FAF8F5);
+  color: var(--ec-text, #24201C);
+}
+/* Card branco do formulário */
+main:has(form button[type="submit"]) form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px;
+  border-radius: 16px;
+  background: var(--ec-surface, #FFFFFF);
+  border: 1px solid var(--ec-border, #E7E2DA);
+  box-shadow: 0 1px 4px rgba(36, 32, 28, 0.04);
+}
+
+/* Labels */
+main:has(form button[type="submit"]) form label {
+  margin-top: 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ec-text, #24201C);
+}
+
+/* Input de nome e textarea de descrição */
+main:has(form button[type="submit"]) form input[type="text"],
+main:has(form button[type="submit"]) form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--ec-border-strong, #D4CEC3);
+  background: var(--ec-bg, #FAF8F5);
+  color: var(--ec-text, #24201C);
+  font-family: inherit;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+main:has(form button[type="submit"]) form textarea {
+  min-height: 110px;
+  resize: vertical;
+  field-sizing: content;
+}
+
+main:has(form button[type="submit"]) form input[type="text"]:focus,
+main:has(form button[type="submit"]) form textarea:focus,
+main:has(form button[type="submit"]) form select:focus {
+  outline: none;
+  border-color: #2D4A3E;
+  background: var(--ec-surface, #FFFFFF);
+  box-shadow: 0 0 0 3px rgba(45, 74, 62, 0.14);
+}
+
+/* Preview do avatar / foto do clube */
+main:has(form button[type="submit"]) form img {
+  width: 76px;
+  height: 76px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1px solid var(--ec-border, #E7E2DA);
+}
+
+/* Input de arquivo ("Escolher arquivo") */
+main:has(form button[type="submit"]) form input[type="file"] {
+  font-family: inherit;
+  font-size: 0.84rem;
+  color: var(--ec-text-muted, #6A6158);
+}
+
+main:has(form button[type="submit"]) form input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--ec-border-strong, #D4CEC3);
+  background: var(--ec-surface-subtle, #F4F0EA);
+  color: var(--ec-text, #24201C);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+main:has(form button[type="submit"]) form input[type="file"]::file-selector-button:hover {
+  background: #E9E2D7;
+  border-color: #2D4A3E;
+}
+
+/* Selects (Categoria, Privacidade, Funcionamento) */
+main:has(form button[type="submit"]) form select {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ec-border-strong, #D4CEC3);
+  background: var(--ec-bg, #FAF8F5);
+  color: var(--ec-text, #24201C);
+  font-family: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+/* Botão principal "Criar clube" */
+main:has(form button[type="submit"]) form button[type="submit"] {
+  align-self: flex-start;
+  margin-top: 10px;
+  padding: 11px 24px;
+  border-radius: 10px;
+  border: none;
+  background: #2D4A3E;
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+main:has(form button[type="submit"]) form button[type="submit"]:hover {
+  background: #22382F;
+}
+
+main:has(form button[type="submit"]) form button[type="submit"]:active {
+  transform: translateY(1px);
+}
+
+@media (max-width: 640px) {
+  main:has(form button[type="submit"]) form {
+    padding: 20px 16px;
+    border-radius: 14px;
+  }
+
+  main:has(form button[type="submit"]) form button[type="submit"] {
+    width: 100%;
+  }
+}

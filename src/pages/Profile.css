@@ -1,23 +1,43 @@
 .profile-bento-page {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 100%;
+  box-sizing: border-box;
   background: var(--ec-bg, #FAF8F5);
   color: var(--ec-text, #24201C);
   padding: 24px 20px 56px;
 }
 
 .profile-bento-shell {
+  width: 100%;
   max-width: 1140px;
+  min-width: 0;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  box-sizing: border-box;
 }
 
 .bento-card {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   background: var(--ec-surface, #FFFFFF);
   border: 1px solid var(--ec-border, #E7E2DA);
   border-radius: 16px;
   box-shadow: 0 1px 3px rgba(36, 32, 28, 0.04);
+}
+
+.profile-hero-card {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  align-self: stretch;
+  box-sizing: border-box;
 }
 
 /* BANNER E HOVER */
@@ -119,7 +139,17 @@
 /* CORPO DO CABEÇALHO + BOTÃO DE LÁPIS ABAIXO DO BANNER À DIREITA */
 .profile-hero-body {
   padding: 0 28px 24px;
+ 
 }
+
+main.profile-bento-page,
+main.profile-bento-page:has(form button[type="submit"]) {
+  margin: 0;
+  padding: 24px 20px 56px;
+  max-width: 100%;
+  width: 100%;
+}
+
 
 .profile-hero-top {
   display: flex;
@@ -270,6 +300,11 @@
 
 /* GAVETA DE EDIÇÃO */
 .profile-edit-drawer {
+  display: block;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  box-sizing: border-box;
   margin: 0 28px 24px;
   padding: 20px;
   border-radius: 12px;
@@ -316,6 +351,7 @@
 }
 
 .profile-field {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -385,6 +421,9 @@
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
 }
 
 .profile-btn-primary {

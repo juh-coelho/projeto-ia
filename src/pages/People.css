@@ -1,0 +1,411 @@
+.ec-people-page {
+  min-height: 70vh;
+  padding: 28px 20px 64px;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--ec-text, #24201C);
+}
+
+.ec-people-shell {
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.ec-people-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.ec-people-header h1 {
+  margin: 0 0 6px;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 2rem;
+  font-weight: 500;
+  color: var(--ec-text, #24201C);
+}
+
+.ec-people-header p {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--ec-text-muted, #6A6158);
+}
+
+.ec-people-count {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--ec-surface, #FFFFFF);
+  border: 1px solid var(--ec-border, #E7E2DA);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ec-text-muted, #6A6158);
+}
+
+/* Barra de pesquisa + filtros */
+.ec-people-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  margin-bottom: 24px;
+  border-radius: 16px;
+  background: var(--ec-surface, #FFFFFF);
+  border: 1px solid var(--ec-border, #E7E2DA);
+  box-shadow: 0 1px 3px rgba(36, 32, 28, 0.04);
+}
+
+.ec-people-search-row {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+  width: 100%;
+}
+
+.ec-people-input-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.ec-people-search-input,
+.ec-people-input-wrap input[type="search"],
+.ec-people-input-wrap input[type="text"] {
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: 100% !important;
+  flex: 1 1 auto;
+  padding: 11px 76px 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--ec-border-strong, #D4CEC3);
+  background: var(--ec-bg, #FAF8F5);
+  color: var(--ec-text, #24201C);
+  font-family: inherit;
+  font-size: 0.92rem;
+}
+
+.ec-people-search-input:focus {
+  outline: none;
+  border-color: #2D4A3E;
+  background: var(--ec-surface, #FFFFFF);
+  box-shadow: 0 0 0 3px rgba(45, 74, 62, 0.14);
+}
+
+.ec-people-clear-btn {
+  position: absolute;
+  right: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ec-border, #E7E2DA);
+  background: var(--ec-surface, #FFFFFF);
+  color: var(--ec-text-muted, #6A6158);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ec-people-clear-btn:hover {
+  color: var(--ec-text, #24201C);
+  border-color: var(--ec-border-strong, #D4CEC3);
+}
+
+.ec-people-search-btn {
+  padding: 11px 22px;
+  border-radius: 10px;
+  border: none;
+  background: #2D4A3E;
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease;
+}
+
+.ec-people-search-btn:hover:not(:disabled) {
+  background: #22382F;
+}
+
+.ec-people-search-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ec-people-filters-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ec-people-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ec-people-pill {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--ec-border, #E7E2DA);
+  background: var(--ec-bg, #FAF8F5);
+  color: var(--ec-text-muted, #6A6158);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ec-people-pill:hover {
+  border-color: var(--ec-border-strong, #D4CEC3);
+  color: var(--ec-text, #24201C);
+}
+
+.ec-people-pill.is-active {
+  background: #2D4A3E;
+  border-color: #2D4A3E;
+  color: #FFFFFF;
+}
+
+.ec-people-sort {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--ec-text-muted, #6A6158);
+}
+
+.ec-people-sort select {
+  width: auto;
+  min-width: 165px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ec-border-strong, #D4CEC3);
+  background: var(--ec-bg, #FAF8F5);
+  color: var(--ec-text, #24201C);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ec-people-active-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ec-border, #E7E2DA);
+  font-size: 0.8rem;
+  color: var(--ec-text-muted, #6A6158);
+}
+
+.ec-people-reset-all {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #9E5A40;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Grade com 2 colunas no desktop para cards mais largos e confortáveis */
+.ec-people-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.ec-person-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--ec-surface, #FFFFFF);
+  border: 1px solid var(--ec-border, #E7E2DA);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.ec-person-card.is-clickable {
+  cursor: pointer;
+}
+
+.ec-person-card.is-clickable:hover {
+  transform: translateY(-2px);
+  border-color: #2D4A3E;
+  box-shadow: 0 8px 22px rgba(36, 32, 28, 0.08);
+}
+
+.ec-person-card:focus-visible {
+  outline: none;
+  border-color: #2D4A3E;
+  box-shadow: 0 0 0 3px rgba(45, 74, 62, 0.2);
+}
+
+.ec-person-banner {
+  height: 92px;
+  width: 100%;
+  background: linear-gradient(120deg, #2D4A3E 0%, #4A6B5D 55%, #9E5A40 100%);
+  background-size: cover;
+  background-position: center;
+}
+
+.ec-person-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 0 20px 18px;
+}
+
+.ec-person-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: -30px;
+  margin-bottom: 10px;
+}
+
+.ec-person-avatar {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid var(--ec-surface, #FFFFFF);
+  background: var(--ec-surface-subtle, #F4F0EA);
+  flex-shrink: 0;
+}
+
+.ec-person-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #2D4A3E;
+  color: #FFFFFF;
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+.ec-person-identity {
+  margin-bottom: 8px;
+}
+
+.ec-person-name {
+  margin: 0;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 1.3rem;
+  font-weight: 500;
+  color: var(--ec-text, #24201C);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ec-person-handle {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--ec-text-muted, #6A6158);
+}
+
+.ec-person-bio {
+  margin: 0 0 14px;
+  height: 58px;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--ec-text-muted, #6A6158);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ec-person-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--ec-border, #E7E2DA);
+  font-size: 0.8rem;
+  color: var(--ec-text-muted, #6A6158);
+}
+
+.ec-person-meta strong {
+  color: var(--ec-text, #24201C);
+}
+
+.ec-people-empty {
+  padding: 48px 24px;
+  text-align: center;
+  border-radius: 16px;
+  background: var(--ec-surface, #FFFFFF);
+  border: 1px dashed var(--ec-border-strong, #D4CEC3);
+}
+
+.ec-people-empty h2 {
+  margin: 0 0 8px;
+  font-family: "Newsreader", Georgia, serif;
+  font-weight: 500;
+}
+
+.ec-people-empty p {
+  margin: 0 0 18px;
+  color: var(--ec-text-muted, #6A6158);
+  font-size: 0.9rem;
+}
+
+.ec-person-card.is-skeleton {
+  pointer-events: none;
+}
+
+.ec-skel-line {
+  height: 14px;
+  border-radius: 8px;
+  background: var(--ec-surface-subtle, #F4F0EA);
+  margin-bottom: 10px;
+}
+
+.ec-person-interests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -4px 0 14px;
+}
+
+.ec-person-tag {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--ec-surface-subtle, #F4F0EA);
+  border: 1px solid var(--ec-border, #E7E2DA);
+  color: var(--ec-text-muted, #6A6158);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+
+@media (max-width: 680px) {
+  .ec-people-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ec-people-search-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

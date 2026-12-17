@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import {
@@ -10,17 +10,41 @@ import {
   getFollowCounts
 } from "../services/userService";
 
-import { getUserClubs } from "../services/clubService";
+import { getUserClubs, getClubCycles } from "../services/clubService";
+import * as postService from "../services/postService";
 import FollowListModal from "../components/FollowListModal";
 
 import "./Profile.css";
 
 function formatDate(timestamp) {
-  if (!timestamp || typeof timestamp.toDate !== "function") {
-    return "—";
+  if (!timestamp) return "—";
+  if (typeof timestamp.toDate === "function") {
+    return timestamp.toDate().toLocaleDateString("pt-BR");
   }
+  const parsed = new Date(timestamp);
+  return Number.isNaN(parsed.getTime()) ? "—" : parsed.toLocaleDateString("pt-BR");
+}
 
-  return timestamp.toDate().toLocaleDateString("pt-BR");
+function getInitials(name = "") {
+  const parts = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "EC";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function parseInterests(rawValue) {
+  if (Array.isArray(rawValue)) {
+    return rawValue
+      .map((item) => String(item || "").replace(/^#/, "").trim())
+      .filter(Boolean);
+  }
+  return String(rawValue || "")
+    .split(",")
+    .map((item) => item.replace(/^#/, "").trim())
+    .filter(Boolean);
 }
 
 function PublicProfile({ user }) {
@@ -34,6 +58,13 @@ function PublicProfile({ user }) {
 
   const [clubs, setClubs] = useState([]);
   const [clubsLoading, setClubsLoading] = useState(true);
+  const [selectedCategory, setSelectedCategory] = useState("Todos");
+
+  const [completedCyclesThisYear, setCompletedCyclesThisYear] = useState(0);
+  const [postsCreatedCount, setPostsCreatedCount] = useState(0);
+  const [commentsCreatedCount, setCommentsCreatedCount] = useState(0);
+  const [recentActivities, setRecentActivities] = useState([]);
+  const [statsLoading, setStatsLoading] = useState(true);
 
   const [loading, setLoading] = useState(true);
   const [followLoading, setFollowLoading] = useState(false);
@@ -44,6 +75,7 @@ function PublicProfile({ user }) {
   useEffect(() => {
     let active = true;
     setFollowModalTab(null);
+    setSelectedCategory("Todos");
 
     async function loadProfileData() {
       setLoading(true);
@@ -89,8 +121,6 @@ function PublicProfile({ user }) {
     let active = true;
     setBanner(null);
 
-    if (!user) return;
-
     getProfileBanner(userId)
       .then((image) => {
         if (active) setBanner(image);
@@ -102,7 +132,7 @@ function PublicProfile({ user }) {
     return () => {
       active = false;
     };
-  }, [userId, user]);
+  }, [userId]);
 
   useEffect(() => {
     let active = true;
@@ -110,7 +140,7 @@ function PublicProfile({ user }) {
 
     getUserClubs(userId)
       .then((userClubs) => {
-        if (active) setClubs(userClubs);
+        if (active) setClubs(Array.isArray(userClubs) ? userClubs : []);
       })
       .catch((err) => {
         console.error("Erro ao carregar clubes do perfil público:", err);
@@ -124,6 +154,169 @@ function PublicProfile({ user }) {
       active = false;
     };
   }, [userId]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadStatsAndActivity() {
+      setStatsLoading(true);
+
+      if (!clubs || clubs.length === 0) {
+        if (active) {
+          setCompletedCyclesThisYear(0);
+          setPostsCreatedCount(0);
+          setCommentsCreatedCount(0);
+          setRecentActivities([]);
+          setStatsLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const currentYear = new Date().getFullYear();
+        const cycleClubs = clubs.filter((club) => club.format === "cycles");
+
+        let finishedTotal = 0;
+
+        if (cycleClubs.length > 0 && typeof getClubCycles === "function") {
+          const cycleLists = await Promise.all(
+            cycleClubs.map(async (club) => {
+              try {
+                const list = await getClubCycles(club.id);
+                return Array.isArray(list) ? list : [];
+              } catch {
+                return [];
+              }
+            })
+          );
+
+          for (const list of cycleLists) {
+            for (const cycle of list) {
+              if (cycle.status !== "finished") continue;
+              const rawEnd = cycle.endAt || cycle.startAt;
+              const dateObj =
+                rawEnd && typeof rawEnd.toDate === "function"
+                  ? rawEnd.toDate()
+                  : rawEnd
+                    ? new Date(rawEnd)
+                    : null;
+              if (
+                dateObj &&
+                !Number.isNaN(dateObj.getTime()) &&
+                dateObj.getFullYear() === currentYear
+              ) {
+                finishedTotal += 1;
+              }
+            }
+          }
+        }
+
+        let userPosts = 0;
+        let userComments = 0;
+        const events = [];
+
+        if (typeof postService.getAllClubPosts === "function") {
+          const pairs = await Promise.all(
+            clubs.map(async (club) => {
+              try {
+                const posts = await postService.getAllClubPosts(club.id);
+                return { club, posts: Array.isArray(posts) ? posts : [] };
+              } catch {
+                return { club, posts: [] };
+              }
+            })
+          );
+
+          for (const { club, posts } of pairs) {
+            for (const post of posts) {
+              if (post.authorId === userId) {
+                userPosts += 1;
+                const ms =
+                  post.createdAt?.toMillis?.() ||
+                  post.createdAt?.toDate?.()?.getTime?.() ||
+                  0;
+                events.push({
+                  id: `post-${post.id}`,
+                  type: "post",
+                  text: `Publicou em ${club.name}: “${post.title || "Publicação"}”`,
+                  to: `/clube/${club.id}/post/${post.id}`,
+                  sortTime: ms
+                });
+              }
+
+              if (typeof postService.getPostComments === "function") {
+                try {
+                  const comments = await postService.getPostComments(
+                    post.id,
+                    club.id
+                  );
+                  for (const comment of Array.isArray(comments)
+                    ? comments
+                    : []) {
+                    if (comment.authorId === userId) {
+                      userComments += 1;
+                      const ms =
+                        comment.createdAt?.toMillis?.() ||
+                        comment.createdAt?.toDate?.()?.getTime?.() ||
+                        0;
+                      events.push({
+                        id: `comment-${comment.id}`,
+                        type: "comment",
+                        text: `Comentou em ${club.name} na publicação “${
+                          post.title || "Publicação"
+                        }”`,
+                        to: `/clube/${club.id}/post/${post.id}`,
+                        sortTime: ms
+                      });
+                    }
+                  }
+                } catch {
+                  // Ignora falha pontual em comentários
+                }
+              }
+            }
+          }
+        }
+
+        events.sort((a, b) => b.sortTime - a.sortTime);
+
+        if (active) {
+          setCompletedCyclesThisYear(finishedTotal);
+          setPostsCreatedCount(userPosts);
+          setCommentsCreatedCount(userComments);
+          setRecentActivities(events.slice(0, 6));
+        }
+      } catch (err) {
+        console.error("Erro ao carregar métricas e atividade do perfil:", err);
+      } finally {
+        if (active) setStatsLoading(false);
+      }
+    }
+
+    loadStatsAndActivity();
+
+    return () => {
+      active = false;
+    };
+  }, [clubs, userId]);
+
+  const categories = useMemo(() => {
+    const unique = new Set(["Todos"]);
+    for (const club of clubs) {
+      if (club.category) unique.add(club.category);
+    }
+    return Array.from(unique);
+  }, [clubs]);
+
+  const filteredClubs = useMemo(() => {
+    if (selectedCategory === "Todos") return clubs;
+    return clubs.filter((club) => club.category === selectedCategory);
+  }, [clubs, selectedCategory]);
+
+  const interests = useMemo(
+    () => parseInterests(profile?.interests),
+    [profile?.interests]
+  );
 
   async function handleToggleFollow() {
     if (!user || isOwnProfile || followLoading) return;
@@ -157,17 +350,29 @@ function PublicProfile({ user }) {
 
   if (loading) {
     return (
-      <main className="profile-page">
-        <p>Carregando perfil...</p>
+      <main className="profile-bento-page">
+        <div className="profile-bento-shell">
+          <p className="profile-state-text">Carregando perfil...</p>
+        </div>
       </main>
     );
   }
 
   if (!profile) {
     return (
-      <main className="profile-page">
-        <p>{error || "Perfil não encontrado."}</p>
-        <Link to="/pessoas">Voltar para Pessoas</Link>
+      <main className="profile-bento-page">
+        <div className="profile-bento-shell">
+          <section className="bento-card profile-clubs-card">
+            <p className="profile-state-text">
+              {error || "Perfil não encontrado."}
+            </p>
+            <div style={{ marginTop: "12px" }}>
+              <Link to="/pessoas" className="profile-inline-link">
+                Voltar para Pessoas
+              </Link>
+            </div>
+          </section>
+        </div>
       </main>
     );
   }
@@ -176,132 +381,300 @@ function PublicProfile({ user }) {
   const photoURL = profile.photoURL || null;
 
   return (
-    <main className="profile-page">
-      <section className="profile-banner">
-        {banner ? (
-          <img src={banner} alt={`Banner de ${displayName}`} />
-        ) : (
-          <div className="profile-banner-empty" />
-        )}
-      </section>
-
-      <section className="profile-summary">
-        {photoURL ? (
-          <img
-            className="profile-avatar"
-            src={photoURL}
-            alt={`Foto de ${displayName}`}
-          />
-        ) : (
-          <div className="profile-avatar" aria-hidden="true">
-            {displayName.charAt(0).toUpperCase()}
+    <main className="profile-bento-page">
+      <div className="profile-bento-shell">
+        <section className="bento-card profile-hero-card" aria-label="Perfil">
+          <div
+            className={`profile-bento-banner ${!banner ? "is-empty" : ""}`}
+          >
+            {banner && <img src={banner} alt={`Banner de ${displayName}`} />}
           </div>
-        )}
 
-        <div>
-          <h1>{displayName}</h1>
+          <div className="profile-hero-body">
+            <div className="profile-hero-top">
+              <div className="profile-bento-avatar">
+                {photoURL ? (
+                  <img src={photoURL} alt={`Foto de ${displayName}`} />
+                ) : (
+                  <div className="profile-avatar-initials" aria-hidden="true">
+                    {getInitials(displayName)}
+                  </div>
+                )}
+              </div>
 
-          {profile.username && (
-            <p>@{profile.username.replace(/^@/, "")}</p>
-          )}
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                {isOwnProfile ? (
+                  <Link to="/perfil" className="profile-btn-secondary">
+                    Editar meu perfil
+                  </Link>
+                ) : user ? (
+                  <button
+                    type="button"
+                    className={
+                      following ? "profile-btn-secondary" : "profile-btn-primary"
+                    }
+                    onClick={handleToggleFollow}
+                    disabled={followLoading}
+                  >
+                    {followLoading
+                      ? "Aguarde..."
+                      : following
+                        ? "Seguindo ✓"
+                        : "Seguir"}
+                  </button>
+                ) : (
+                  <Link to="/login" className="profile-btn-primary">
+                    Entre para seguir
+                  </Link>
+                )}
+              </div>
+            </div>
 
-          {profile.bio && (
-            <p className="profile-bio" style={{ whiteSpace: "pre-line", marginTop: "6px" }}>
-              {profile.bio}
+            <div className="profile-identity">
+              <h1>{displayName}</h1>
+
+              <div className="profile-meta-row">
+                {profile.username && (
+                  <>
+                    <span>@{profile.username.replace(/^@/, "")}</span>
+                    <span>•</span>
+                  </>
+                )}
+                <span>Membro desde {formatDate(profile.createdAt)}</span>
+              </div>
+
+              {profile.bio && (
+                <p className="profile-bento-bio">{profile.bio}</p>
+              )}
+
+              {interests.length > 0 && (
+                <div className="profile-interests-row" aria-label="Interesses">
+                  {interests.map((tag) => (
+                    <span key={tag} className="profile-interest-chip">
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="profile-metrics-bar">
+                <button
+                  type="button"
+                  className="profile-metric-link"
+                  onClick={() => setFollowModalTab("followers")}
+                >
+                  <strong>{counts.followers}</strong>{" "}
+                  {counts.followers === 1 ? "seguidor" : "seguidores"}
+                </button>
+
+                <button
+                  type="button"
+                  className="profile-metric-link"
+                  onClick={() => setFollowModalTab("following")}
+                >
+                  <strong>{counts.following}</strong> seguindo
+                </button>
+
+                <span className="profile-metric-static">
+                  <strong>{clubs.length}</strong>{" "}
+                  {clubs.length === 1 ? "clube" : "clubes"}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {error && (
+            <p className="profile-bento-feedback is-error" role="alert">
+              {error}
             </p>
           )}
+        </section>
 
-          <p>
-            <button
-              type="button"
-              onClick={() => setFollowModalTab("followers")}
-              style={{
-                background: "none",
-                border: "none",
-                padding: 0,
-                font: "inherit",
-                color: "inherit",
-                cursor: "pointer",
-                textDecoration: "underline"
-              }}
-            >
-              <strong>{counts.followers}</strong>{" "}
-              {counts.followers === 1 ? "seguidor" : "seguidores"}
-            </button>
-            {" • "}
-            <button
-              type="button"
-              onClick={() => setFollowModalTab("following")}
-              style={{
-                background: "none",
-                border: "none",
-                padding: 0,
-                font: "inherit",
-                color: "inherit",
-                cursor: "pointer",
-                textDecoration: "underline"
-              }}
-            >
-              <strong>{counts.following}</strong> seguindo
-            </button>
-          </p>
-
-          <p>Membro desde {formatDate(profile.createdAt)}</p>
-
-          <div className="profile-image-actions">
-            {isOwnProfile ? (
-              <Link to="/perfil">Editar meu perfil</Link>
-            ) : user ? (
-              <button
-                type="button"
-                onClick={handleToggleFollow}
-                disabled={followLoading}
+        <section
+          className="profile-stats-row"
+          aria-label="Resumo de participação"
+        >
+          <div className="bento-card profile-stat-card">
+            <div>
+              <strong>{statsLoading ? "—" : completedCyclesThisYear}</strong>
+              <span>Ciclos concluídos este ano</span>
+            </div>
+            <div className="profile-stat-icon" aria-hidden="true">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
               >
-                {followLoading
-                  ? "Aguarde..."
-                  : following
-                  ? "Seguindo ✓"
-                  : "Seguir"}
-              </button>
-            ) : (
-              <Link to="/login">Entre para seguir</Link>
-            )}
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              </svg>
+            </div>
           </div>
-        </div>
-      </section>
 
-      {error && (
-        <p className="profile-feedback profile-feedback-error" role="alert">
-          {error}
-        </p>
-      )}
+          <div className="bento-card profile-stat-card">
+            <div>
+              <strong>{statsLoading ? "—" : postsCreatedCount}</strong>
+              <span>Publicações criadas</span>
+            </div>
+            <div className="profile-stat-icon is-accent" aria-hidden="true">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+            </div>
+          </div>
 
-      <section className="profile-clubs">
-        <h2>Clubes e fóruns em que participa</h2>
+          <div className="bento-card profile-stat-card">
+            <div>
+              <strong>{statsLoading ? "—" : commentsCreatedCount}</strong>
+              <span>Comentários em debates</span>
+            </div>
+            <div className="profile-stat-icon" aria-hidden="true">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+              </svg>
+            </div>
+          </div>
+        </section>
 
-        {clubsLoading && <p>Carregando clubes...</p>}
+        <section
+          className="bento-card profile-clubs-card"
+          style={{ gridColumn: "auto", width: "100%", boxSizing: "border-box" }}
+          aria-label="Clubes e fóruns em que participa"
+        >
+          <div className="bento-card-header">
+            <h2>Clubes e fóruns em que participa</h2>
+            <span className="profile-subtle-count">
+              {clubs.length} {clubs.length === 1 ? "comunidade" : "comunidades"}
+            </span>
+          </div>
 
-        {!clubsLoading && clubs.length === 0 && (
-          <p>Este usuário ainda não participa de nenhum clube ou fórum.</p>
-        )}
+          {categories.length > 2 && (
+            <div className="profile-filter-row" role="tablist">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`profile-filter-chip ${
+                    selectedCategory === cat ? "is-active" : ""
+                  }`}
+                  onClick={() => setSelectedCategory(cat)}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
 
-        {clubs.length > 0 && (
-          <ul className="profile-club-list">
-            {clubs.map((club) => (
-              <li key={club.id}>
-                <Link to={`/clube/${club.id}`}>{club.name}</Link>
-                <span className="profile-club-meta">
-                  {club.category}
-                  {" • "}
-                  {club.visibility === "private" ? "Privado" : "Público"}
-                  {" • "}
-                  {club.myRole === "admin" ? "Administrador" : "Membro"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          {clubsLoading && (
+            <p className="profile-state-text">Carregando clubes...</p>
+          )}
+
+          {!clubsLoading && clubs.length === 0 && (
+            <div className="profile-empty-box">
+              <p>Este usuário ainda não participa de nenhum clube ou fórum.</p>
+            </div>
+          )}
+
+          {!clubsLoading && filteredClubs.length > 0 && (
+            <div className="profile-clubs-bento-grid">
+              {filteredClubs.map((club) => {
+                const isOwner = club.creatorId === userId;
+                const isAdminRole = club.myRole === "admin" || isOwner;
+                const roleLabel = isOwner
+                  ? "Dono"
+                  : isAdminRole
+                    ? "Administrador"
+                    : "Membro";
+
+                return (
+                  <Link
+                    key={club.id}
+                    to={`/clube/${club.id}`}
+                    className="profile-club-bento-item"
+                  >
+                    <div className="profile-club-item-top">
+                      <span className="profile-club-mark" aria-hidden="true">
+                        {getInitials(club.name)}
+                      </span>
+                      <span
+                        className={`profile-role-pill ${
+                          isOwner
+                            ? "is-owner"
+                            : isAdminRole
+                              ? "is-admin"
+                              : "is-member"
+                        }`}
+                      >
+                        {roleLabel}
+                      </span>
+                    </div>
+
+                    <div className="profile-club-item-body">
+                      <h3>{club.name}</h3>
+                      {club.description && <p>{club.description}</p>}
+                    </div>
+
+                    <div className="profile-club-item-foot">
+                      <span>{club.category || "Clube"}</span>
+                      <span>
+                        {club.visibility === "private" ? "Privado" : "Público"}
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section
+          className="bento-card profile-side-section"
+          style={{ gridColumn: "auto", width: "100%", boxSizing: "border-box" }}
+          aria-label="Atividade recente"
+        >
+          <div className="bento-card-header">
+            <h2>Atividade recente</h2>
+          </div>
+
+          {statsLoading ? (
+            <p className="profile-state-text">Carregando atividades...</p>
+          ) : recentActivities.length === 0 ? (
+            <div className="profile-empty-box">
+              <p>Nenhuma atividade recente encontrada.</p>
+            </div>
+          ) : (
+            <div className="profile-activity-list">
+              {recentActivities.map((act) => (
+                <Link key={act.id} to={act.to} className="profile-activity-item">
+                  <span className="profile-activity-dot" aria-hidden="true">
+                    {act.type === "post" ? "✦" : "💬"}
+                  </span>
+                  <div className="profile-activity-body">
+                    <p>{act.text}</p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
 
       {followModalTab && (
         <FollowListModal

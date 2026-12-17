@@ -326,9 +326,11 @@ function ExploreClubs({ user }) {
                 </span>
               </div>
 
-              <ClubAvatar name={club.name} photoURL={club.photoURL} />
-
-              <h2>{club.name}</h2>
+            
+              <div className="club-card-header">
+                 <ClubAvatar name={club.name} photoURL={club.photoURL} />
+                <h2>{club.name}</h2>
+              </div>
 
               <p className="club-description">
                 {club.description || "Este clube ainda não possui descrição."}

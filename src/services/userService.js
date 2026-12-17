@@ -85,7 +85,11 @@ export async function getUserDocument(userId) {
 }
 
 // Atualizar nome e bio do usuário logado
-export async function updateUserProfile({ name: rawName, bio: rawBio }) {
+export async function updateUserProfile({
+  name: rawName,
+  bio: rawBio,
+  interests: rawInterests
+}) {
   const currentUser = auth.currentUser;
 
   if (!currentUser) {
@@ -104,6 +108,19 @@ export async function updateUserProfile({ name: rawName, bio: rawBio }) {
     throw new Error(`A bio pode ter no máximo ${MAX_BIO_LENGTH} caracteres.`);
   }
 
+  const interests = Array.isArray(rawInterests)
+    ? [
+        ...new Set(
+          rawInterests
+            .map((item) => String(item || "").replace(/^#/, "").trim())
+            .filter(Boolean)
+        )
+      ]
+    : String(rawInterests || "")
+        .split(",")
+        .map((item) => item.replace(/^#/, "").trim())
+        .filter(Boolean);
+
   if (currentUser.displayName !== name) {
     await updateProfile(currentUser, { displayName: name });
   }
@@ -112,13 +129,12 @@ export async function updateUserProfile({ name: rawName, bio: rawBio }) {
 
   await setDoc(
     doc(db, "publicProfiles", currentUser.uid),
-    { name, bio },
+    { name, bio, interests },
     { merge: true }
   );
 
-  return { name, bio };
+  return { name, bio, interests };
 }
-
 // Atualizar apenas o nome do usuário logado (mantido por compatibilidade)
 export async function updateUserName(newName) {
   const currentUser = auth.currentUser;
@@ -340,3 +356,4 @@ export async function getFollowingList(userId) {
 
   return resolveFollowProfiles(followingIds);
 }
+

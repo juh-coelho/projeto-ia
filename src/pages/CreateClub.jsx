@@ -4,9 +4,13 @@ import {
   prepareClubImage,
   ACCEPTED_IMAGE_TYPES
 } from "../utils/imageUtils";
-import ClubAvatar from "../components/ClubAvatar";
 
+
+import ClubAvatar from "../components/ClubAvatar";
+import { useNavigate } from "react-router-dom";
+  import "./CreateClub.css";
 function CreateClub({ user }) {
+  const navigate = useNavigate();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("Jogos");
@@ -33,11 +37,12 @@ function CreateClub({ user }) {
     event.preventDefault();
 
     try {
-      await createClub(
+    const createdClub =  await createClub(
         { name, description, category, visibility, format, photoURL },
         user
       );
 
+      navigate(`/clube/${createdClub?.id || createdClub}`);
       alert("Clube criado com sucesso!");
     } catch (error) {
       console.error(error);

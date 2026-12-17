@@ -1514,3 +1514,34 @@
     height: 96px;
   }
 }
+
+
+/* Se o id="manage-club-visibility" estiver direto no <select>: */
+select#manage-club-visibility,
+#manage-club-visibility select,
+/* Se houver um segundo select de status com id parecido (ajuste se o seu id tiver outro nome): */
+select#manage-club-status,
+#manage-club-status select {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ec-border-strong, #D4CEC3);
+  background-color: var(--ec-surface, #FFFFFF);
+  color: var(--ec-text, #24201C);
+  font-family: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+/* Se o id="manage-club-description" estiver direto na <textarea>: */
+textarea#manage-club-description,
+#manage-club-description textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  resize: vertical;
+  field-sizing: content;
+  min-height: 92px;
+}
