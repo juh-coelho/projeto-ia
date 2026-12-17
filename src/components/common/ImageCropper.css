@@ -5,8 +5,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
-  background: rgba(0, 0, 0, 0.6);
+  padding: 18px;
+  background: rgba(24, 21, 18, 0.58);
+  backdrop-filter: blur(4px);
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 .cropper-dialog {
@@ -14,59 +16,167 @@
   max-width: 560px;
   max-height: 100%;
   overflow-y: auto;
-  padding: 20px;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #1a1a1a;
+  padding: 22px 24px;
+  border-radius: 16px;
+  border: 1px solid var(--ec-border, #E7E2DA);
+  background: var(--ec-surface, #FFFFFF);
+  color: var(--ec-text, #24201C);
+  box-shadow: 0 20px 48px rgba(24, 21, 18, 0.24);
 }
 
 .cropper-dialog h2 {
-  margin: 0 0 12px;
+  margin: 0 0 14px;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ec-text, #24201C);
 }
 
 .cropper-area {
   position: relative;
   width: 100%;
   height: 320px;
-  background: #222222;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--ec-border, #E7E2DA);
+  background: #1B1917;
 }
 
 .cropper-zoom {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   margin-top: 16px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ec-text-muted, #6E655D);
 }
 
-.cropper-zoom input {
+.cropper-zoom input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
   flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ec-border, #E7E2DA);
+  outline: none;
+  cursor: pointer;
+}
+
+.cropper-zoom input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2D4A3E;
+  border: 2px solid var(--ec-surface, #FFFFFF);
+  box-shadow: 0 1px 4px rgba(24, 21, 18, 0.28);
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.cropper-zoom input[type="range"]::-webkit-slider-thumb:hover {
+  background: #22382F;
+  transform: scale(1.08);
+}
+
+.cropper-zoom input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2D4A3E;
+  border: 2px solid var(--ec-surface, #FFFFFF);
+  box-shadow: 0 1px 4px rgba(24, 21, 18, 0.28);
+  cursor: pointer;
 }
 
 .cropper-error {
   margin: 12px 0 0;
-  color: #b3261e;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #F7ECE8;
+  color: #9E5A40;
+  font-size: 0.84rem;
+  font-weight: 500;
 }
 
 .cropper-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 16px;
+  gap: 10px;
+  margin-top: 18px;
 }
 
 .cropper-actions button {
-  padding: 8px 14px;
-  font: inherit;
+  padding: 9px 16px;
+  border-radius: 8px;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 0.86rem;
+  font-weight: 600;
   cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+}
+
+/* Primeiro botão (Cancelar) */
+.cropper-actions button:first-child {
+  border: 1px solid var(--ec-border-strong, #D5CEC2);
+  background: var(--ec-bg, #FAF8F5);
+  color: var(--ec-text, #24201C);
+}
+
+.cropper-actions button:first-child:hover:not(:disabled) {
+  background: var(--ec-surface-subtle, #F4F0EA);
+}
+
+/* Último botão (Salvar imagem) */
+.cropper-actions button:last-child {
+  border: 1px solid #2D4A3E;
+  background: #2D4A3E;
+  color: #FFFFFF;
+}
+
+.cropper-actions button:last-child:hover:not(:disabled) {
+  background: #22382F;
+  border-color: #22382F;
 }
 
 .cropper-actions button:disabled {
   cursor: not-allowed;
-  opacity: 0.6;
+  opacity: 0.55;
+}
+
+/* Tema escuro caso ativo */
+[data-theme="dark"] .cropper-dialog,
+.dark .cropper-dialog {
+  background: var(--ec-surface, #1D1C1A);
+  color: var(--ec-text, #F2EFE9);
+  border-color: var(--ec-border, #33302B);
+}
+
+[data-theme="dark"] .cropper-actions button:first-child,
+.dark .cropper-actions button:first-child {
+  background: var(--ec-surface-subtle, #262421);
+  color: var(--ec-text, #F2EFE9);
+  border-color: var(--ec-border-strong, #423E38);
 }
 
 @media (max-width: 480px) {
+  .cropper-dialog {
+    padding: 18px 16px;
+  }
+
   .cropper-area {
     height: 260px;
+  }
+
+  .cropper-actions {
+    flex-direction: column-reverse;
+  }
+
+  .cropper-actions button {
+    width: 100%;
+    text-align: center;
   }
 }
