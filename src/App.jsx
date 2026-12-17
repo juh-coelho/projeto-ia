@@ -15,8 +15,9 @@ import {
   ensurePublicProfile,
   getPublicProfile
 } from "./services/userService";
-
-
+import Contact from "./pages/Contact";
+import AdminRoute from "./components/AdminRoute";
+import AdminConsole from "./pages/AdminConsole";
 import AppLayout from "./components/layouts/AppLayout";
 import Header from "./components/layouts/Header.jsx";
 import Home from "./pages/Home";
@@ -58,6 +59,7 @@ function App() {
   const location = useLocation();
 
   const isLogin = location.pathname === "/login";
+  const isAdminRoute = location.pathname.startsWith("/admin");
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -123,7 +125,6 @@ function App() {
     return () => unsubscribe();
   }, [user?.uid]);
 
-  // Fecha o drawer mobile automaticamente ao navegar
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
       setMobileMenuOpen(false);
@@ -563,20 +564,32 @@ function App() {
 
   return (
     <>
-      <Header
-        user={user}
-        avatarUrl={avatarUrl}
-        onLogout={handleLogout}
-        theme={theme}
-        onToggleTheme={handleToggleTheme}
-        unreadNotificationsCount={unreadNotifs}
-        onOpenMobileMenu={() => setMobileMenuOpen(true)}
-      />
+      {!isAdminRoute && (
+        <Header
+          user={user}
+          avatarUrl={avatarUrl}
+          onLogout={handleLogout}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          unreadNotificationsCount={unreadNotifs}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+        />
+      )}
 
       <Routes>
         {/* Telas de autenticação fora do AppLayout */}
         <Route path="/login" element={authScreen} />
         <Route path="/cadastro" element={authScreen} />
+
+        {/* Console administrativo isolado, fora do AppLayout */}
+        <Route
+          path="/admin"
+          element={
+            <AdminRoute user={user}>
+              <AdminConsole user={user} />
+            </AdminRoute>
+          }
+        />
 
         {/* Rotas principais com Header + Sidebar recolhível / Drawer mobile */}
         <Route
@@ -618,6 +631,8 @@ function App() {
               </ProtectedRoute>
             }
           />
+
+          <Route path="/contato" element={<Contact user={user} />} />
 
           <Route
             path="/criar-clube"
