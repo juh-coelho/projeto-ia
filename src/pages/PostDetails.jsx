@@ -521,10 +521,7 @@ function PostDetails({ user }) {
   const showSpoilerModal =
     Boolean(post.hasSpoiler) && !isPostAuthor && !spoilerBypassed;
 
-  const totalCommentsCount = Math.max(
-    comments.length,
-    Number(post.commentsCount) || 0
-  );
+  const totalCommentsCount = comments.length;
 
   function renderReplyForm(rootParentId) {
     if (!replyingTo || replyingTo.rootParentId !== rootParentId) {

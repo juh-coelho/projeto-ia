@@ -40,6 +40,42 @@ export function normalizeRoleLabel(rawRole) {
   return "Usuário comum";
 }
 
+function resolveUserDisplayName(uid, usersMap = {}, profilesMap = {}, fallbackName = "") {
+  if (fallbackName && !fallbackName.startsWith("@")) {
+    return fallbackName;
+  }
+  const u = uid ? usersMap[uid] : null;
+  const p = uid ? profilesMap[uid] : null;
+  return (
+    u?.name ||
+    p?.name ||
+    (p?.username ? `@${String(p.username).replace(/^@/, "")}` : "") ||
+    (u?.username ? `@${String(u.username).replace(/^@/, "")}` : "") ||
+    fallbackName ||
+    uid ||
+    "—"
+  );
+}
+
+async function fetchUserMaps() {
+  const [usersSnap, profilesSnap] = await Promise.all([
+    getDocs(collection(db, "users")),
+    getDocs(collection(db, "publicProfiles"))
+  ]);
+
+  const usersMap = {};
+  usersSnap.forEach((d) => {
+    usersMap[d.id] = d.data() || {};
+  });
+
+  const profilesMap = {};
+  profilesSnap.forEach((d) => {
+    profilesMap[d.id] = d.data() || {};
+  });
+
+  return { usersMap, profilesMap };
+}
+
 export async function isPlatformAdmin(uid) {
   if (!uid) return false;
   try {
@@ -169,20 +205,19 @@ export async function fetchAdminDashboardOverview() {
 }
 
 export async function fetchAllUsersAdmin() {
-  const [usersSnap, profilesSnap, membersSnap, postsSnap, commentsSnap, clubsSnap] =
-    await Promise.all([
-      getDocs(collection(db, "users")),
-      getDocs(collection(db, "publicProfiles")),
-      getDocs(collection(db, "clubMembers")),
-      getDocs(collection(db, "posts")),
-      getDocs(collection(db, "comments")),
-      getDocs(collection(db, "clubs"))
-    ]);
-
-  const profileMap = {};
-  profilesSnap.forEach((d) => {
-    profileMap[d.id] = d.data() || {};
-  });
+  const [
+    { usersMap, profilesMap },
+    membersSnap,
+    postsSnap,
+    commentsSnap,
+    clubsSnap
+  ] = await Promise.all([
+    fetchUserMaps(),
+    getDocs(collection(db, "clubMembers")),
+    getDocs(collection(db, "posts")),
+    getDocs(collection(db, "comments")),
+    getDocs(collection(db, "clubs"))
+  ]);
 
   const clubNameMap = {};
   clubsSnap.forEach((d) => {
@@ -211,31 +246,30 @@ export async function fetchAllUsersAdmin() {
     if (authorId) userCommentsCount[authorId] = (userCommentsCount[authorId] || 0) + 1;
   });
 
-  return usersSnap.docs.map((d) => {
-    const data = d.data() || {};
-    const profile = profileMap[d.id] || {};
+  return Object.entries(usersMap).map(([id, data]) => {
+    const profile = profilesMap[id] || {};
     const joinedDate = data.createdAt?.toDate?.() || null;
 
     let effectiveRole = data.role || "";
-    if (!effectiveRole && userIsClubAdmin[d.id]) {
+    if (!effectiveRole && userIsClubAdmin[id]) {
       effectiveRole = "admin_clube";
     }
 
-    const displayName = data.name || profile.name || "Utilizador";
+    const displayName = resolveUserDisplayName(id, usersMap, profilesMap, data.name);
     const handle = profile.username
-      ? `@${profile.username}`
+      ? `@${String(profile.username).replace(/^@/, "")}`
       : data.handle || displayName;
 
     return {
-      id: d.id,
+      id,
       name: displayName,
       handle,
       email: data.email || "—",
       role: effectiveRole || "usuario",
       joined: joinedDate ? joinedDate.toLocaleDateString("pt-BR") : "—",
-      posts: userPostsCount[d.id] || 0,
-      comments: userCommentsCount[d.id] || 0,
-      clubs: userClubsMap[d.id] || []
+      posts: userPostsCount[id] || 0,
+      comments: userCommentsCount[id] || 0,
+      clubs: userClubsMap[id] || []
     };
   });
 }
@@ -290,15 +324,23 @@ export async function deleteUserAccountAdmin(uid, adminName, targetName, notify)
 }
 
 export async function fetchAllClubsAdmin() {
-  const [clubsSnap, membersSnap, postsSnap, commentsSnap, postReportsSnap, commentReportsSnap] =
-    await Promise.all([
-      getDocs(collection(db, "clubs")),
-      getDocs(collection(db, "clubMembers")),
-      getDocs(collection(db, "posts")),
-      getDocs(collection(db, "comments")),
-      getDocs(collection(db, "postReports")),
-      getDocs(collection(db, "commentReports"))
-    ]);
+  const [
+    { usersMap, profilesMap },
+    clubsSnap,
+    membersSnap,
+    postsSnap,
+    commentsSnap,
+    postReportsSnap,
+    commentReportsSnap
+  ] = await Promise.all([
+    fetchUserMaps(),
+    getDocs(collection(db, "clubs")),
+    getDocs(collection(db, "clubMembers")),
+    getDocs(collection(db, "posts")),
+    getDocs(collection(db, "comments")),
+    getDocs(collection(db, "postReports")),
+    getDocs(collection(db, "commentReports"))
+  ]);
 
   const membersByClub = {};
   const adminsByClub = {};
@@ -308,7 +350,15 @@ export async function fetchAllClubsAdmin() {
     membersByClub[m.clubId] = (membersByClub[m.clubId] || 0) + 1;
     if (m.role === "admin") {
       if (!adminsByClub[m.clubId]) adminsByClub[m.clubId] = [];
-      adminsByClub[m.clubId].push(m.userName || m.userId);
+      const adminLabel = resolveUserDisplayName(
+        m.userId,
+        usersMap,
+        profilesMap,
+        m.userName
+      );
+      if (!adminsByClub[m.clubId].includes(adminLabel)) {
+        adminsByClub[m.clubId].push(adminLabel);
+      }
     }
   });
 
@@ -341,6 +391,19 @@ export async function fetchAllClubsAdmin() {
     const data = d.data() || {};
     const alerts = alertsByClub[d.id] || 0;
     const isArchived = data.status === "archived" || data.archived === true;
+    const creatorLabel = resolveUserDisplayName(
+      data.creatorId,
+      usersMap,
+      profilesMap,
+      data.creatorName
+    );
+    const clubAdmins =
+      adminsByClub[d.id]?.length > 0
+        ? adminsByClub[d.id]
+        : creatorLabel !== "—"
+        ? [creatorLabel]
+        : [];
+
     return {
       id: d.id,
       name: data.name || "Clube sem nome",
@@ -352,8 +415,8 @@ export async function fetchAllClubsAdmin() {
         : alerts > 0
         ? "Denunciado"
         : "Ativo",
-      creator: data.creatorName || data.creatorId || "—",
-      admins: adminsByClub[d.id] || [],
+      creator: creatorLabel,
+      admins: clubAdmins,
       membersCount: membersByClub[d.id] || 0,
       postsCount: postsByClub[d.id] || 0,
       commentsCount: commentsByClub[d.id] || 0,
@@ -417,35 +480,74 @@ function normalizeReportStatus(st) {
 }
 
 export async function fetchReportsAdmin() {
-  const [postReportsSnap, commentReportsSnap, globalReportsSnap, clubsSnap] =
-    await Promise.all([
-      getDocs(collection(db, "postReports")),
-      getDocs(collection(db, "commentReports")),
-      getDocs(collection(db, "reports")),
-      getDocs(collection(db, "clubs"))
-    ]);
+  const [
+    { usersMap, profilesMap },
+    postReportsSnap,
+    commentReportsSnap,
+    globalReportsSnap,
+    clubsSnap,
+    postsSnap,
+    commentsSnap
+  ] = await Promise.all([
+    fetchUserMaps(),
+    getDocs(collection(db, "postReports")),
+    getDocs(collection(db, "commentReports")),
+    getDocs(collection(db, "reports")),
+    getDocs(collection(db, "clubs")),
+    getDocs(collection(db, "posts")),
+    getDocs(collection(db, "comments"))
+  ]);
 
-  const clubNameMap = {};
+  const clubMap = {};
   clubsSnap.forEach((d) => {
-    clubNameMap[d.id] = d.data()?.name || d.id;
+    clubMap[d.id] = d.data() || {};
+  });
+
+  const postMap = {};
+  postsSnap.forEach((d) => {
+    postMap[d.id] = d.data() || {};
+  });
+
+  const commentMap = {};
+  commentsSnap.forEach((d) => {
+    commentMap[d.id] = d.data() || {};
   });
 
   const list = [];
 
   postReportsSnap.forEach((d) => {
     const r = d.data() || {};
+    const post = r.postId ? postMap[r.postId] || {} : {};
+    const club = r.clubId ? clubMap[r.clubId] || {} : {};
+    const authorId = r.authorId || post.authorId || "";
+    const reporterId = r.reportedBy || r.reporterId || "";
+
+    const postTitle = r.postTitle || post.title || "";
+    const postContent = r.snippet || post.content || r.targetPreview || "";
+
     list.push({
       id: d.id,
       sourceCollection: "postReports",
       targetType: "Publicação",
       targetId: r.postId || "",
-      targetTitle: r.postTitle || `Publicação (${r.postId || d.id})`,
-      targetAuthor: r.authorName || r.authorId || "—",
-      clubName: clubNameMap[r.clubId] || r.clubId || "—",
-      reporter: r.reporterName || r.reportedBy || "—",
+      targetTitle: postTitle || "Publicação removida ou indisponível",
+      targetAuthor: resolveUserDisplayName(
+        authorId,
+        usersMap,
+        profilesMap,
+        r.authorName || post.authorName
+      ),
+      clubName: club.name || r.clubName || "Clube não identificado",
+      clubDescription: club.description || "",
+      reporter: resolveUserDisplayName(
+        reporterId,
+        usersMap,
+        profilesMap,
+        r.reporterName
+      ),
       reason: r.reason || "Não especificado",
       description: r.details || r.description || "",
-      snippet: r.snippet || "",
+      snippet: postContent,
       date: r.date || formatStamp(r.createdAt),
       status: normalizeReportStatus(r.status),
       verdict: r.verdict || ""
@@ -454,18 +556,40 @@ export async function fetchReportsAdmin() {
 
   commentReportsSnap.forEach((d) => {
     const r = d.data() || {};
+    const comment = r.commentId ? commentMap[r.commentId] || {} : {};
+    const post = comment.postId ? postMap[comment.postId] || {} : {};
+    const clubId = r.clubId || comment.clubId || "";
+    const club = clubId ? clubMap[clubId] || {} : {};
+    const authorId = r.authorId || comment.authorId || "";
+    const reporterId = r.reportedBy || r.reporterId || "";
+
+    const commentText = r.snippet || comment.content || "";
+
     list.push({
       id: d.id,
       sourceCollection: "commentReports",
       targetType: "Comentário",
       targetId: r.commentId || "",
-      targetTitle: r.commentTitle || `Comentário (${r.commentId || d.id})`,
-      targetAuthor: r.authorName || r.authorId || "—",
-      clubName: clubNameMap[r.clubId] || r.clubId || "—",
-      reporter: r.reporterName || r.reportedBy || "—",
+      targetTitle: post.title
+        ? `Comentário em "${post.title}"`
+        : r.commentTitle || "Comentário em publicação",
+      targetAuthor: resolveUserDisplayName(
+        authorId,
+        usersMap,
+        profilesMap,
+        r.authorName || comment.authorName
+      ),
+      clubName: club.name || r.clubName || "Clube não identificado",
+      clubDescription: club.description || "",
+      reporter: resolveUserDisplayName(
+        reporterId,
+        usersMap,
+        profilesMap,
+        r.reporterName
+      ),
       reason: r.reason || "Não especificado",
       description: r.details || r.description || "",
-      snippet: r.snippet || "",
+      snippet: commentText || "Conteúdo do comentário indisponível.",
       date: r.date || formatStamp(r.createdAt),
       status: normalizeReportStatus(r.status),
       verdict: r.verdict || ""
@@ -474,18 +598,75 @@ export async function fetchReportsAdmin() {
 
   globalReportsSnap.forEach((d) => {
     const r = d.data() || {};
+    const rawType = String(r.targetType || "Denúncia").toLowerCase();
+    const targetId = r.targetId || "";
+
+    let resolvedType = r.targetType || "Denúncia";
+    let resolvedTitle = r.targetTitle || "Item denunciado";
+    let resolvedAuthor = r.targetAuthor || "";
+    let resolvedSnippet = r.snippet || "";
+    let resolvedClubName = r.clubName || "Plataforma";
+
+    if (rawType.includes("club") && targetId && clubMap[targetId]) {
+      const c = clubMap[targetId];
+      resolvedType = "Clube";
+      resolvedTitle = c.name || resolvedTitle;
+      resolvedAuthor = resolveUserDisplayName(
+        c.creatorId,
+        usersMap,
+        profilesMap,
+        c.creatorName
+      );
+      resolvedSnippet = c.description || resolvedSnippet;
+      resolvedClubName = c.name || resolvedClubName;
+    } else if (
+      (rawType.includes("usu") || rawType.includes("user") || rawType.includes("membro")) &&
+      targetId &&
+      (usersMap[targetId] || profilesMap[targetId])
+    ) {
+      const u = usersMap[targetId] || {};
+      const p = profilesMap[targetId] || {};
+      resolvedType = "Usuário";
+      resolvedTitle = resolveUserDisplayName(targetId, usersMap, profilesMap, r.targetTitle);
+      resolvedAuthor = resolvedTitle;
+      resolvedSnippet = p.bio || u.email || resolvedSnippet;
+    } else if (rawType.includes("post") && targetId && postMap[targetId]) {
+      const p = postMap[targetId];
+      resolvedType = "Publicação";
+      resolvedTitle = p.title || resolvedTitle;
+      resolvedAuthor = resolveUserDisplayName(
+        p.authorId,
+        usersMap,
+        profilesMap,
+        p.authorName
+      );
+      resolvedSnippet = p.content || resolvedSnippet;
+      if (p.clubId && clubMap[p.clubId]) {
+        resolvedClubName = clubMap[p.clubId].name || resolvedClubName;
+      }
+    }
+
+    const reporterId = r.reportedBy || r.reporterId || "";
+
     list.push({
       id: d.id,
       sourceCollection: "reports",
-      targetType: r.targetType || "Denúncia",
-      targetId: r.targetId || "",
-      targetTitle: r.targetTitle || "Item denunciado",
-      targetAuthor: r.targetAuthor || "—",
-      clubName: r.clubName || "Plataforma",
-      reporter: r.reporter || r.reportedBy || "—",
+      targetType: resolvedType,
+      targetId,
+      targetTitle: resolvedTitle,
+      targetAuthor:
+        resolvedAuthor ||
+        resolveUserDisplayName(targetId, usersMap, profilesMap, "—"),
+      clubName: resolvedClubName,
+      reporter: resolveUserDisplayName(
+        reporterId,
+        usersMap,
+        profilesMap,
+        r.reporter
+      ),
       reason: r.reason || "Não especificado",
-      description: r.description || "",
-      snippet: r.snippet || "",
+      description: r.description || r.details || "",
+      snippet: resolvedSnippet,
       date: r.date || formatStamp(r.createdAt),
       status: normalizeReportStatus(r.status),
       verdict: r.verdict || ""
@@ -509,6 +690,8 @@ export async function resolveReportAdmin({
         await deleteDoc(doc(db, "posts", report.targetId));
       } else if (report.targetType === "Comentário") {
         await deleteDoc(doc(db, "comments", report.targetId));
+      } else if (report.targetType === "Clube") {
+        await deleteDoc(doc(db, "clubs", report.targetId));
       }
     }
 
@@ -534,18 +717,41 @@ export async function resolveReportAdmin({
 }
 
 export async function fetchContactMessagesAdmin() {
-  const snap = await getDocs(collection(db, "contactMessages"));
+  const [{ usersMap, profilesMap }, snap] = await Promise.all([
+    fetchUserMaps(),
+    getDocs(collection(db, "contactMessages"))
+  ]);
+
   return snap.docs.map((d) => {
     const data = d.data() || {};
+    const resolvedName = resolveUserDisplayName(
+      data.userId,
+      usersMap,
+      profilesMap,
+      data.userName
+    );
     return {
       id: d.id,
       userId: data.userId || null,
-      userName: data.userName || "Membro",
-      handle: data.handle || data.userName || "Membro",
+      userName: resolvedName,
+      handle: data.handle || resolvedName,
       topic: data.topic || "Contato",
       status: data.status || "Pendentes",
       updatedAt: data.updatedAt || formatStamp(data.createdAt),
-      thread: Array.isArray(data.thread) ? data.thread : []
+      thread: Array.isArray(data.thread)
+        ? data.thread.map((item) => ({
+            ...item,
+            author:
+              item.sender === "admin"
+                ? item.author || "Administrador Geral"
+                : resolveUserDisplayName(
+                    data.userId,
+                    usersMap,
+                    profilesMap,
+                    item.author || resolvedName
+                  )
+          }))
+        : []
     };
   });
 }
@@ -706,16 +912,53 @@ export async function fetchAdminNotifications() {
 }
 
 export async function fetchAuditLogsAdmin() {
-  const snap = await getDocs(
-    query(
-      collection(db, "adminAuditLogs"),
-      orderBy("createdAt", "desc"),
-      limit(80)
+  const [{ usersMap, profilesMap }, snap] = await Promise.all([
+    fetchUserMaps(),
+    getDocs(
+      query(
+        collection(db, "adminAuditLogs"),
+        orderBy("createdAt", "desc"),
+        limit(80)
+      )
     )
-  );
-  return snap.docs.map((d) => ({
-    id: d.id,
-    date: d.data()?.date || formatStamp(d.data()?.createdAt),
-    ...d.data()
-  }));
+  ]);
+
+  return snap.docs.map((d) => {
+    const data = d.data() || {};
+    return {
+      id: d.id,
+      date: data.date || formatStamp(data.createdAt),
+      admin: resolveUserDisplayName(
+        data.adminId,
+        usersMap,
+        profilesMap,
+        data.admin || "Admin Geral"
+      ),
+      action: data.action || "",
+      target: resolveUserDisplayName(
+        data.targetId,
+        usersMap,
+        profilesMap,
+        data.target || ""
+      ),
+      details: data.details || ""
+    };
+  });
+}
+
+
+export async function deleteReportAdmin({ report, adminName }) {
+  if (!report?.id) {
+    throw new Error("Denúncia inválida para exclusão.");
+  }
+
+  const colName = report.sourceCollection || "reports";
+  await deleteDoc(doc(db, colName, report.id));
+
+  await recordAdminAudit({
+    adminName,
+    action: "Excluiu denúncia resolvida",
+    target: report.targetTitle || report.id,
+    details: `Denúncia (${report.targetType}) removida da coleção ${colName}.`
+  });
 }

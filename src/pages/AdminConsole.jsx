@@ -11,6 +11,7 @@ import {
   deleteClubAdmin,
   fetchReportsAdmin,
   resolveReportAdmin,
+  deleteReportAdmin,
   fetchContactMessagesAdmin,
   replyContactMessageAdmin,
   sendAdminNotification,
@@ -421,6 +422,30 @@ function AdminConsole({ user }) {
       console.error("Erro ao resolver denúncia:", error);
       notify.error(error?.message || "Não foi possível resolver a denúncia.");
     }
+  }
+
+  function handleRequestDeleteReport(targetReport) {
+    setConfirmState({
+      title: "Excluir denúncia resolvida?",
+      desc: `A denúncia referente a "${targetReport.targetTitle}" será removida permanentemente da lista. O registro permanecerá no histórico administrativo.`,
+      onConfirm: async () => {
+        try {
+          await deleteReportAdmin({
+            report: targetReport,
+            adminName: adminDisplayName
+          });
+          setReports((prev) => prev.filter((r) => r.id !== targetReport.id));
+          setSelectedReportId(null);
+          notify.success("Denúncia resolvida excluída.");
+          refreshAudit();
+        } catch (error) {
+          console.error("Erro ao excluir denúncia:", error);
+          notify.error(
+            error?.message || "Não foi possível excluir a denúncia."
+          );
+        }
+      }
+    });
   }
 
   async function handleReplyMessage(e) {
@@ -997,8 +1022,19 @@ function AdminConsole({ user }) {
                           <div className="adm-detail-row"><span>Alvo / Autor</span><strong>{selectedReport.targetAuthor}</strong></div>
                           <div className="adm-detail-row"><span>Clube</span><strong>{selectedReport.clubName}</strong></div>
                           <div className="adm-detail-row"><span>Data/hora</span><strong>{selectedReport.date}</strong></div>
-                          <p style={{ marginTop: 8, color: "var(--adm-text-muted)" }}>{selectedReport.description}</p>
-                          {selectedReport.snippet && <div className="adm-quote-preview">“{selectedReport.snippet}”</div>}
+                          <p style={{ marginTop: 8, color: "var(--adm-text-muted)" }}>
+                            {selectedReport.description || "Sem observações adicionais do denunciante."}
+                          </p>
+                          {selectedReport.snippet && (
+                            <div className="adm-quote-preview">
+                              <strong>Conteúdo denunciado:</strong> “{selectedReport.snippet}”
+                            </div>
+                          )}
+                          {selectedReport.clubDescription && (
+                            <div style={{ fontSize: "0.78rem", color: "var(--adm-text-subtle)", marginTop: 6 }}>
+                              Descrição do clube: {selectedReport.clubDescription}
+                            </div>
+                          )}
                         </div>
 
                         <div className="adm-field" style={{ marginTop: 12 }}>
@@ -1034,6 +1070,15 @@ function AdminConsole({ user }) {
                           >
                             Resolver sem violação
                           </button>
+                          {selectedReport.status === "Resolvidas" && (
+                            <button
+                              type="button"
+                              className="adm-btn adm-btn-sm adm-btn-outline"
+                              onClick={() => handleRequestDeleteReport(selectedReport)}
+                            >
+                              Excluir denúncia
+                            </button>
+                          )}
                         </div>
                       </div>
                     ) : (
