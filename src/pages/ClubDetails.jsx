@@ -188,6 +188,9 @@ function ClubDetails({ user }) {
   const { clubId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const [confirmModal, setConfirmModal] = useState(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
+
   const [club, setClub] = useState(null);
   const [members, setMembers] = useState([]);
   const [membership, setMembership] = useState(null);
@@ -265,34 +268,39 @@ function ClubDetails({ user }) {
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
- async function attachCommentCounts(postsList) {
-  if (!Array.isArray(postsList) || postsList.length === 0) return [];
-  try {
-    return await Promise.all(
-      postsList.map(async (post) => {
-        try {
-          const postComments = await getPostComments(post.id, clubId);
-          const realCount = Array.isArray(postComments) ? postComments.length : 0;
-          return {
-            ...post,
-            commentsCount: Math.max(realCount, Number(post.commentsCount) || 0)
-          };
-        } catch {
-          return {
-            ...post,
-            commentsCount: Number(post.commentsCount) || 0
-          };
-        }
-      })
-    );
-  } catch (error) {
-    console.error("Erro ao contar comentários do clube:", error);
-    return postsList.map((post) => ({
-      ...post,
-      commentsCount: Number(post.commentsCount) || 0
-    }));
+  async function attachCommentCounts(postsList) {
+    if (!Array.isArray(postsList) || postsList.length === 0) return [];
+    try {
+      return await Promise.all(
+        postsList.map(async (post) => {
+          try {
+            const postComments = await getPostComments(post.id, clubId);
+            const realCount = Array.isArray(postComments)
+              ? postComments.length
+              : 0;
+            return {
+              ...post,
+              commentsCount: Math.max(
+                realCount,
+                Number(post.commentsCount) || 0
+              )
+            };
+          } catch {
+            return {
+              ...post,
+              commentsCount: Number(post.commentsCount) || 0
+            };
+          }
+        })
+      );
+    } catch (error) {
+      console.error("Erro ao contar comentários do clube:", error);
+      return postsList.map((post) => ({
+        ...post,
+        commentsCount: Number(post.commentsCount) || 0
+      }));
+    }
   }
-}
 
   async function syncLikedPosts(postsList) {
     if (
@@ -504,6 +512,7 @@ function ClubDetails({ user }) {
     setOpenDropdown(null);
     setPostFilter("all");
     setTabSearch("");
+    setConfirmModal(null);
     loadClubData();
   }, [clubId, user]);
 
@@ -634,26 +643,32 @@ function ClubDetails({ user }) {
     }
   }
 
-  async function handleDeletePost(post) {
-    if (
-      !window.confirm(
-        "Tem certeza de que deseja excluir esta publicação e os respectivos comentários?"
-      )
-    ) {
-      return;
-    }
-
-    try {
-      await deleteClubPost(post.id, clubId);
-      await loadPosts(
-        selectedAreaType,
-        selectedCycleId,
-        Boolean(globalClubQuery)
-      );
-    } catch (error) {
-      console.error("Erro ao eliminar publicação:", error);
-      setMessage("Não foi possível eliminar a publicação.");
-    }
+  function handleDeletePost(post) {
+    setConfirmModal({
+      eyebrow: "PUBLICAÇÃO",
+      title: "Excluir publicação",
+      description:
+        "Tem certeza de que deseja excluir esta publicação e os respectivos comentários?",
+      confirmLabel: "Excluir publicação",
+      onConfirm: async () => {
+        setConfirmLoading(true);
+        try {
+          await deleteClubPost(post.id, clubId);
+          await loadPosts(
+            selectedAreaType,
+            selectedCycleId,
+            Boolean(globalClubQuery)
+          );
+          setConfirmModal(null);
+        } catch (error) {
+          console.error("Erro ao eliminar publicação:", error);
+          setMessage("Não foi possível eliminar a publicação.");
+          setConfirmModal(null);
+        } finally {
+          setConfirmLoading(false);
+        }
+      }
+    });
   }
 
   async function handleTogglePin(post) {
@@ -773,34 +788,40 @@ function ClubDetails({ user }) {
     }
   }
 
-  async function handleDeleteCycle(cycle) {
+  function handleDeleteCycle(cycle) {
     if (!cycle) return;
 
-    const confirmed = window.confirm(
-      `Tem certeza de que deseja excluir o ciclo "${cycle.title}"? Esta ação só é permitida se não existirem publicações associadas a ele.`
-    );
+    setConfirmModal({
+      eyebrow: "CICLOS",
+      title: "Excluir ciclo",
+      description: `Tem certeza de que deseja excluir o ciclo "${cycle.title}"? Esta ação só é permitida se não existirem publicações associadas a ele.`,
+      confirmLabel: "Excluir ciclo",
+      onConfirm: async () => {
+        setConfirmLoading(true);
+        setActionLoading(true);
+        setMessage("");
 
-    if (!confirmed) return;
+        try {
+          await deleteClubCycle(clubId, cycle.id);
+          setEditingCycleId(null);
 
-    setActionLoading(true);
-    setMessage("");
+          await loadClubData({
+            areaType: "general",
+            cycleId: null
+          });
 
-    try {
-      await deleteClubCycle(clubId, cycle.id);
-      setEditingCycleId(null);
-
-      await loadClubData({
-        areaType: "general",
-        cycleId: null
-      });
-
-      setMessage("Ciclo excluído com sucesso.");
-    } catch (error) {
-      console.error("Erro ao excluir ciclo:", error);
-      setMessage(error.message || "Não foi possível excluir o ciclo.");
-    } finally {
-      setActionLoading(false);
-    }
+          setMessage("Ciclo excluído com sucesso.");
+          setConfirmModal(null);
+        } catch (error) {
+          console.error("Erro ao excluir ciclo:", error);
+          setMessage(error.message || "Não foi possível excluir o ciclo.");
+          setConfirmModal(null);
+        } finally {
+          setConfirmLoading(false);
+          setActionLoading(false);
+        }
+      }
+    });
   }
 
   const cycleTitleById = useMemo(() => {
@@ -2311,6 +2332,66 @@ function ClubDetails({ user }) {
           </>
         )}
       </div>
+
+      {confirmModal && (
+        <div
+          className="ec-report-overlay"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !confirmLoading) {
+              setConfirmModal(null);
+            }
+          }}
+        >
+          <section
+            className="ec-report-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="club-confirm-modal-title"
+          >
+            <div className="ec-report-head">
+              <div>
+                <span className="ec-report-eyebrow">
+                  {confirmModal.eyebrow || "CONFIRMAÇÃO"}
+                </span>
+                <h2 id="club-confirm-modal-title">{confirmModal.title}</h2>
+              </div>
+              <button
+                type="button"
+                className="ec-report-close"
+                aria-label="Fechar modal"
+                onClick={() => setConfirmModal(null)}
+                disabled={confirmLoading}
+              >
+                ×
+              </button>
+            </div>
+
+            <p className="ec-report-subtitle" style={{ marginTop: "14px" }}>
+              {confirmModal.description}
+            </p>
+
+            <div className="ec-report-actions" style={{ marginTop: "20px" }}>
+              <button
+                type="button"
+                className="ec-report-btn-cancel"
+                onClick={() => setConfirmModal(null)}
+                disabled={confirmLoading}
+              >
+                Cancelar
+              </button>
+
+              <button
+                type="button"
+                className="ec-report-btn-submit"
+                onClick={() => confirmModal.onConfirm?.()}
+                disabled={confirmLoading}
+              >
+                {confirmLoading ? "Excluindo..." : confirmModal.confirmLabel}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {cropSrc && (
         <ImageCropper

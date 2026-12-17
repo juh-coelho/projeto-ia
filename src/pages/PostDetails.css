@@ -110,8 +110,6 @@
 }
 
 /* Spoiler inline nos textos */
-/* Spoiler inline nos textos */
-
 .inline-spoiler {
   display: inline-block;
   padding: 2px 10px;
@@ -136,6 +134,7 @@
   background: #ded8cb;
   border-style: solid;
 }
+
 .inline-spoiler.is-revealed {
   display: inline;
   padding: 2px 6px;
@@ -149,8 +148,8 @@
   font-size: 11px;
   opacity: 0.75;
 }
-/* Modal de aviso de spoiler da publicação */
 
+/* Modal de aviso de spoiler da publicação */
 .spoiler-warning-overlay {
   position: fixed;
   inset: 0;
@@ -227,7 +226,6 @@
 }
 
 /* MENU DE TRÊS PONTINHOS */
-
 .post-options-menu {
   position: relative;
   flex-shrink: 0;
@@ -289,7 +287,6 @@
 }
 
 /* COMENTÁRIOS */
-
 .post-comments-section {
   margin-top: 24px;
 }
@@ -389,12 +386,6 @@
   margin-bottom: 10px;
 }
 
-.post-details-comment-header div {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
 .post-details-comment-header small {
   color: #777;
 }
@@ -462,7 +453,6 @@
 }
 
 /* TAGS NO POST ABERTO */
-
 .post-details-tags {
   display: flex;
   flex-wrap: wrap;
@@ -483,14 +473,7 @@
 }
 
 /* CABEÇALHO E AÇÕES DOS COMENTÁRIOS (RESPONDER / EXCLUIR LADO A LADO) */
-
-.post-details-comment-header > div:first-child {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.post-details-comment-header > div:last-child {
+.post-comment-actions {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -498,7 +481,7 @@
   flex-shrink: 0;
 }
 
-.post-details-comment-header > div:last-child button {
+.post-comment-actions button {
   padding: 4px 10px;
   border-radius: 6px;
   border: 1px solid transparent;
@@ -510,27 +493,20 @@
   transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 
-.post-details-comment-header > div:last-child button:hover {
+.post-comment-actions button:hover {
   background: var(--ec-surface-subtle, #f4f1ec);
   color: var(--ec-text, #222);
 }
 
-/* Apenas o último botão (Excluir) fica vermelho */
-.post-details-comment-header > div:last-child button:last-child {
+.post-comment-actions button:last-child:not(:only-child) {
   color: #a22;
 }
 
-.post-details-comment-header > div:last-child button:last-child:hover {
+.post-comment-actions button:last-child:not(:only-child):hover {
   background: rgba(170, 34, 34, 0.08);
 }
 
-/* Se houver apenas 1 botão e for Responder (ex.: usuário não é autor), mantém neutro */
-.post-details-comment-header > div:last-child button:only-child {
-  color: var(--ec-text-muted, #5c544b);
-}
-
-/* CONTADOR DE COMENTÁRIOS (CARD DO CLUBE E POST ABERTO) */
-
+/* CONTADOR DE COMENTÁRIOS */
 .post-comment-count {
   display: inline-flex;
   align-items: center;
@@ -551,7 +527,6 @@
 }
 
 /* REMOVE O SUBLINHADO PADRÃO DOS NOMES DE AUTOR */
-
 .author-profile-link {
   color: inherit;
   text-decoration: none;
@@ -559,4 +534,147 @@
 
 .author-profile-link:hover {
   text-decoration: underline;
+}
+
+/* AVATAR DO AUTOR NO POST E NOS COMENTÁRIOS */
+.ec-author-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background-color: var(--ec-accent-soft, #ebf1ee);
+  color: var(--ec-accent, #2d4a3e);
+  border: 1px solid var(--ec-border, #e7e2da);
+  font-weight: 700;
+}
+
+.ec-author-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.post-author-with-avatar,
+.post-comment-author-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.post-comment-author-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* HIERARQUIA VISUAL DE RESPOSTAS NOS COMENTÁRIOS */
+.post-details-comments .post-comment-replies {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.post-details-comments .post-details-comment.post-comment-reply {
+  background-color: var(--ec-surface-subtle, #f4f0e8);
+  border: 1px solid var(--ec-border-strong, #d8d0c3);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+/* Recuo progressivo limitado a 3 níveis para preservar o layout */
+.post-details-comments .post-details-comment.post-comment-reply[data-depth="1"] {
+  margin-left: 24px;
+  border-left: 4px solid var(--ec-accent, #3b5e50);
+}
+
+.post-details-comments .post-details-comment.post-comment-reply[data-depth="2"] {
+  margin-left: 48px;
+  border-left: 4px solid #5a7d6e;
+  background-color: var(--ec-bg, #faf8f5);
+}
+
+.post-details-comments .post-details-comment.post-comment-reply[data-depth="3"] {
+  margin-left: 72px;
+  border-left: 4px solid #8a9e95;
+  background-color: var(--ec-surface-subtle, #f4f0e8);
+}
+
+.post-reply-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.post-reply-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--ec-accent, #3b5e50);
+  color: #faf8f5;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.post-reply-target {
+  font-size: 12.5px;
+  color: var(--ec-text-muted, #5c544b);
+}
+
+.post-reply-target strong {
+  color: var(--ec-text, #24201c);
+  font-weight: 600;
+}
+
+.post-reply-quote {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--ec-border-strong, #c9c0b2);
+  background-color: var(--ec-bg, #faf8f5);
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-style: italic;
+  color: var(--ec-text-muted, #6e655d);
+}
+
+.post-reply-composer-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ec-text-muted, #5c544b);
+}
+
+.post-reply-cancel-btn {
+  border: none;
+  background: transparent;
+  color: var(--ec-text-muted, #5c544b);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+@media (max-width: 600px) {
+  .post-details-comments .post-details-comment.post-comment-reply[data-depth="1"] {
+    margin-left: 12px;
+  }
+
+  .post-details-comments .post-details-comment.post-comment-reply[data-depth="2"] {
+    margin-left: 24px;
+  }
+
+  .post-details-comments .post-details-comment.post-comment-reply[data-depth="3"] {
+    margin-left: 36px;
+  }
 }

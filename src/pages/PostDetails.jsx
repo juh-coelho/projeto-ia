@@ -13,8 +13,7 @@ import {
   deletePostComment,
   deleteClubPost,
   togglePinPost,
-  hasUserLikedPost,
-  getUserLikedPostIds
+  hasUserLikedPost
 } from "../services/postService";
 
 import FormattedContent from "../components/FormattedContent";
@@ -46,6 +45,42 @@ function formatDateTime(timestamp) {
     });
   }
   return "Agora mesmo";
+}
+
+function getInitials(label = "") {
+  const clean = String(label || "").replace(/^@/, "").trim();
+  if (!clean) return "U";
+  const parts = clean.split(/\s+/);
+  return parts.length >= 2
+    ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+    : clean.slice(0, 2).toUpperCase();
+}
+
+function AuthorAvatar({ name, photoURL, size = 36 }) {
+  const [imgError, setImgError] = useState(false);
+  const showPhoto = Boolean(photoURL) && !imgError;
+
+  return (
+    <span
+      className="ec-author-avatar"
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.max(11, Math.round(size * 0.34))
+      }}
+      aria-hidden="true"
+    >
+      {showPhoto ? (
+        <img
+          src={photoURL}
+          alt={name || "Usuário"}
+          onError={() => setImgError(true)}
+        />
+      ) : (
+        getInitials(name)
+      )}
+    </span>
+  );
 }
 
 function CommentSpoilerBody({ comment }) {
@@ -108,8 +143,7 @@ function PostDetails({ user }) {
   const [commentHasSpoiler, setCommentHasSpoiler] = useState(false);
   const [commentSpoilerTopic, setCommentSpoilerTopic] = useState("");
 
-  // Estado para responder a um comentário específico
-  const [replyingTo, setReplyingTo] = useState(null); // { commentId, rootParentId, authorId, authorName }
+  const [replyingTo, setReplyingTo] = useState(null);
   const [replyContent, setReplyContent] = useState("");
   const [replyHasSpoiler, setReplyHasSpoiler] = useState(false);
   const [replySpoilerTopic, setReplySpoilerTopic] = useState("");
@@ -120,6 +154,9 @@ function PostDetails({ user }) {
   const [loading, setLoading] = useState(true);
   const [commentLoading, setCommentLoading] = useState(false);
   const [message, setMessage] = useState("");
+
+  const [confirmModal, setConfirmModal] = useState(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
 
   const isCreator = Boolean(user && club?.creatorId === user.uid);
   const isMember = Boolean(membership) || isCreator;
@@ -186,6 +223,7 @@ function PostDetails({ user }) {
     setReplyContent("");
     setReplyHasSpoiler(false);
     setReplySpoilerTopic("");
+    setConfirmModal(null);
     loadPostData();
   }, [clubId, postId, user]);
 
@@ -321,40 +359,60 @@ function PostDetails({ user }) {
     }
   }
 
-  async function handleDeleteComment(commentId) {
-    if (!window.confirm("Deseja excluir este comentário?")) return;
-
-    try {
-      await deletePostComment(commentId);
-      if (
-        replyingTo?.commentId === commentId ||
-        replyingTo?.rootParentId === commentId
-      ) {
-        setReplyingTo(null);
+  function handleDeleteComment(commentId) {
+    setConfirmModal({
+      eyebrow: "COMENTÁRIOS",
+      title: "Excluir comentário",
+      description:
+        "Deseja excluir este comentário permanentemente? Esta ação não pode ser desfeita.",
+      confirmLabel: "Excluir comentário",
+      onConfirm: async () => {
+        setConfirmLoading(true);
+        setMessage("");
+        try {
+          await deletePostComment(commentId);
+          if (
+            replyingTo?.commentId === commentId ||
+            replyingTo?.rootParentId === commentId
+          ) {
+            setReplyingTo(null);
+          }
+          await refreshComments();
+          setConfirmModal(null);
+        } catch (error) {
+          console.error("Erro ao excluir comentário:", error);
+          setMessage("Não foi possível excluir o comentário.");
+          setConfirmModal(null);
+        } finally {
+          setConfirmLoading(false);
+        }
       }
-      await refreshComments();
-    } catch (error) {
-      console.error("Erro ao excluir comentário:", error);
-      setMessage("Não foi possível excluir o comentário.");
-    }
+    });
   }
 
-  async function handleDeletePost() {
-    if (
-      !window.confirm(
-        "Tem certeza de que deseja excluir esta publicação e todos os seus comentários?"
-      )
-    ) {
-      return;
-    }
-
-    try {
-      await deleteClubPost(postId, clubId);
-      navigate(`/clube/${clubId}`);
-    } catch (error) {
-      console.error("Erro ao excluir publicação:", error);
-      setMessage("Não foi possível excluir a publicação.");
-    }
+  function handleDeletePost() {
+    setConfirmModal({
+      eyebrow: "PUBLICAÇÃO",
+      title: "Excluir publicação",
+      description:
+        "Tem certeza de que deseja excluir esta publicação e todos os seus comentários de forma permanente?",
+      confirmLabel: "Excluir publicação",
+      onConfirm: async () => {
+        setConfirmLoading(true);
+        setMessage("");
+        try {
+          await deleteClubPost(postId, clubId);
+          setConfirmModal(null);
+          navigate(`/clube/${clubId}`);
+        } catch (error) {
+          console.error("Erro ao excluir publicação:", error);
+          setMessage("Não foi possível excluir a publicação.");
+          setConfirmModal(null);
+        } finally {
+          setConfirmLoading(false);
+        }
+      }
+    });
   }
 
   async function handleTogglePin() {
@@ -367,9 +425,8 @@ function PostDetails({ user }) {
     }
   }
 
-  // Organiza comentários principais e respostas agrupadas sob o comentário raiz
-  const { topLevelComments, repliesByParentId } = useMemo(() => {
-    const commentMap = new Map(comments.map((c) => [c.id, c]));
+  const { topLevelComments, repliesByParentId, commentMap } = useMemo(() => {
+    const map = new Map(comments.map((c) => [c.id, c]));
     const roots = [];
     const groupedReplies = new Map();
 
@@ -379,7 +436,7 @@ function PostDetails({ user }) {
 
       while (currentParentId && !visited.has(currentParentId)) {
         visited.add(currentParentId);
-        const parent = commentMap.get(currentParentId);
+        const parent = map.get(currentParentId);
         if (!parent) {
           return currentParentId;
         }
@@ -404,8 +461,28 @@ function PostDetails({ user }) {
       }
     }
 
-    return { topLevelComments: roots, repliesByParentId: groupedReplies };
+    return {
+      topLevelComments: roots,
+      repliesByParentId: groupedReplies,
+      commentMap: map
+    };
   }, [comments]);
+
+  function getReplyDepth(replyItem, rootId) {
+    let depth = 1;
+    let currentId = replyItem.repliedCommentId || replyItem.parentCommentId;
+    const visited = new Set([replyItem.id, rootId]);
+
+    while (currentId && currentId !== rootId && !visited.has(currentId)) {
+      visited.add(currentId);
+      const parent = commentMap.get(currentId);
+      if (!parent) break;
+      depth += 1;
+      currentId = parent.repliedCommentId || parent.parentCommentId;
+    }
+
+    return Math.min(depth, 3);
+  }
 
   if (loading) {
     return (
@@ -447,29 +524,21 @@ function PostDetails({ user }) {
       <form
         className="post-details-comment-form post-reply-form"
         onSubmit={handleCreateReply}
-        style={{ marginTop: "10px", marginLeft: "16px" }}
+        style={{ marginTop: "10px", marginLeft: "24px" }}
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: "6px",
-            fontSize: "0.85rem"
-          }}
-        >
+        <div className="post-reply-composer-head">
           <span>
-            Respondendo a <strong>{replyingTo.authorName}</strong>
+            ↳ Respondendo a <strong>{replyingTo.authorName}</strong>
           </span>
           <button
             type="button"
+            className="post-reply-cancel-btn"
             onClick={() => {
               setReplyingTo(null);
               setReplyContent("");
               setReplyHasSpoiler(false);
               setReplySpoilerTopic("");
             }}
-            style={{ background: "none", border: "none", cursor: "pointer" }}
           >
             Cancelar
           </button>
@@ -595,7 +664,7 @@ function PostDetails({ user }) {
             )}
           </div>
 
-          {isMember && user && (
+          {user && (
             <PostOptionsMenu
               post={post}
               user={user}
@@ -612,14 +681,26 @@ function PostDetails({ user }) {
         <h1>{post.title || "Sem título"}</h1>
 
         <div className="post-details-author">
-          {post.authorId ? (
-            <Link to={`/usuario/${post.authorId}`} className="author-profile-link">
-              <strong>{post.authorName || "Usuário"}</strong>
-            </Link>
-          ) : (
-            <strong>{post.authorName || "Usuário"}</strong>
-          )}
-          <span>{formatDateTime(post.createdAt)}</span>
+          <div className="post-author-with-avatar">
+            <AuthorAvatar
+              name={post.authorName}
+              photoURL={post.authorPhotoURL}
+              size={38}
+            />
+            <div className="post-comment-author-meta">
+              {post.authorId ? (
+                <Link
+                  to={`/usuario/${post.authorId}`}
+                  className="author-profile-link"
+                >
+                  <strong>{post.authorName || "Usuário"}</strong>
+                </Link>
+              ) : (
+                <strong>{post.authorName || "Usuário"}</strong>
+              )}
+              <small>{formatDateTime(post.createdAt)}</small>
+            </div>
+          </div>
         </div>
 
         <PostImage
@@ -743,21 +824,28 @@ function PostDetails({ user }) {
                     className="post-details-comment"
                   >
                     <div className="post-details-comment-header">
-                      <div>
-                        {comment.authorId ? (
-                          <Link
-                            to={`/usuario/${comment.authorId}`}
-                            className="author-profile-link"
-                          >
+                      <div className="post-comment-author-row">
+                        <AuthorAvatar
+                          name={comment.authorName}
+                          photoURL={comment.authorPhotoURL}
+                          size={32}
+                        />
+                        <div className="post-comment-author-meta">
+                          {comment.authorId ? (
+                            <Link
+                              to={`/usuario/${comment.authorId}`}
+                              className="author-profile-link"
+                            >
+                              <strong>{comment.authorName || "Usuário"}</strong>
+                            </Link>
+                          ) : (
                             <strong>{comment.authorName || "Usuário"}</strong>
-                          </Link>
-                        ) : (
-                          <strong>{comment.authorName || "Usuário"}</strong>
-                        )}
-                        <small>{formatDateTime(comment.createdAt)}</small>
+                          )}
+                          <small>{formatDateTime(comment.createdAt)}</small>
+                        </div>
                       </div>
 
-                      <div style={{ display: "flex", gap: "8px" }}>
+                      <div className="post-comment-actions">
                         {isMember && user && (
                           <button
                             type="button"
@@ -784,56 +872,75 @@ function PostDetails({ user }) {
                   </article>
 
                   {replies.length > 0 && (
-                    <div
-                      className="post-comment-replies"
-                      style={{
-                        marginLeft: "20px",
-                        paddingLeft: "12px",
-                        borderLeft: "2px solid var(--ec-border, #e2dcd5)",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "8px",
-                        marginTop: "8px"
-                      }}
-                    >
+                    <div className="post-comment-replies">
                       {replies.map((reply) => {
                         const canDeleteReply =
                           user && (user.uid === reply.authorId || isAdmin);
+                        const parentRef =
+                          (reply.repliedCommentId &&
+                            commentMap.get(reply.repliedCommentId)) ||
+                          comment;
                         const mentionName =
-                          reply.replyToAuthorName || comment.authorName;
+                          reply.replyToAuthorName ||
+                          parentRef?.authorName ||
+                          comment.authorName;
+                        const visualDepth = getReplyDepth(reply, comment.id);
 
                         return (
                           <article
                             key={reply.id}
                             id={`comment-${reply.id}`}
+                            data-depth={visualDepth}
                             className="post-details-comment post-comment-reply"
                           >
+                            <div className="post-reply-banner">
+                              <span className="post-reply-pill">Resposta</span>
+                              {mentionName && (
+                                <span className="post-reply-target">
+                                  ↳ em resposta a <strong>{mentionName}</strong>
+                                </span>
+                              )}
+                            </div>
+
+                            {parentRef?.content && !parentRef?.hasSpoiler && (
+                              <blockquote className="post-reply-quote">
+                                “{String(parentRef.content).trim().slice(0, 90)}
+                                {String(parentRef.content).trim().length > 90
+                                  ? "..."
+                                  : ""}
+                                ”
+                              </blockquote>
+                            )}
+
                             <div className="post-details-comment-header">
-                              <div>
-                                {reply.authorId ? (
-                                  <Link
-                                    to={`/usuario/${reply.authorId}`}
-                                    className="author-profile-link"
-                                  >
+                              <div className="post-comment-author-row">
+                                <AuthorAvatar
+                                  name={reply.authorName}
+                                  photoURL={reply.authorPhotoURL}
+                                  size={28}
+                                />
+                                <div className="post-comment-author-meta">
+                                  {reply.authorId ? (
+                                    <Link
+                                      to={`/usuario/${reply.authorId}`}
+                                      className="author-profile-link"
+                                    >
+                                      <strong>
+                                        {reply.authorName || "Usuário"}
+                                      </strong>
+                                    </Link>
+                                  ) : (
                                     <strong>
                                       {reply.authorName || "Usuário"}
                                     </strong>
-                                  </Link>
-                                ) : (
-                                  <strong>{reply.authorName || "Usuário"}</strong>
-                                )}
-                                {mentionName && (
-                                  <small style={{ marginLeft: "6px" }}>
-                                    · respondendo a{" "}
-                                    <strong>{mentionName}</strong>
+                                  )}
+                                  <small>
+                                    {formatDateTime(reply.createdAt)}
                                   </small>
-                                )}
-                                <small style={{ marginLeft: "6px" }}>
-                                  · {formatDateTime(reply.createdAt)}
-                                </small>
+                                </div>
                               </div>
 
-                              <div style={{ display: "flex", gap: "8px" }}>
+                              <div className="post-comment-actions">
                                 {isMember && user && (
                                   <button
                                     type="button"
@@ -872,6 +979,66 @@ function PostDetails({ user }) {
 
         {message && <p className="post-details-message">{message}</p>}
       </section>
+
+      {confirmModal && (
+        <div
+          className="ec-report-overlay"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !confirmLoading) {
+              setConfirmModal(null);
+            }
+          }}
+        >
+          <section
+            className="ec-report-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="post-confirm-modal-title"
+          >
+            <div className="ec-report-head">
+              <div>
+                <span className="ec-report-eyebrow">
+                  {confirmModal.eyebrow || "CONFIRMAÇÃO"}
+                </span>
+                <h2 id="post-confirm-modal-title">{confirmModal.title}</h2>
+              </div>
+              <button
+                type="button"
+                className="ec-report-close"
+                aria-label="Fechar modal"
+                onClick={() => setConfirmModal(null)}
+                disabled={confirmLoading}
+              >
+                ×
+              </button>
+            </div>
+
+            <p className="ec-report-subtitle" style={{ marginTop: "14px" }}>
+              {confirmModal.description}
+            </p>
+
+            <div className="ec-report-actions" style={{ marginTop: "20px" }}>
+              <button
+                type="button"
+                className="ec-report-btn-cancel"
+                onClick={() => setConfirmModal(null)}
+                disabled={confirmLoading}
+              >
+                Cancelar
+              </button>
+
+              <button
+                type="button"
+                className="ec-report-btn-submit"
+                onClick={() => confirmModal.onConfirm?.()}
+                disabled={confirmLoading}
+              >
+                {confirmLoading ? "Excluindo..." : confirmModal.confirmLabel}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

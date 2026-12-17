@@ -563,9 +563,14 @@ export async function createPostComment(
     ? spoilerOptions?.spoilerDescription?.trim() || "Conteúdo com spoiler"
     : null;
 
+  const parentCommentId = spoilerOptions?.parentCommentId || null;
+  const repliedCommentId = spoilerOptions?.repliedCommentId || null;
+  const repliedAuthorId = spoilerOptions?.repliedAuthorId || null;
+  const replyToAuthorName = spoilerOptions?.replyToAuthorName || null;
+
   const authorName = await getAuthorName(user);
 
-  await addDoc(collection(db, "comments"), {
+  const commentRef = await addDoc(collection(db, "comments"), {
     postId,
     clubId,
     authorId: user.uid,
@@ -573,8 +578,75 @@ export async function createPostComment(
     content: cleanContent,
     hasSpoiler,
     spoilerDescription,
+    parentCommentId,
+    repliedCommentId,
+    repliedAuthorId,
+    replyToAuthorName,
     createdAt: serverTimestamp()
   });
+
+  // Notificações: (1) novo comentário no post ou (2) resposta ao seu comentário
+  try {
+    const [postSnap, clubSnap] = await Promise.all([
+      getDoc(doc(db, "posts", postId)),
+      clubId ? getDoc(doc(db, "clubs", clubId)) : Promise.resolve(null)
+    ]);
+
+    const postData = postSnap.exists() ? postSnap.data() : null;
+    const clubName = clubSnap?.exists() ? clubSnap.data().name || "Clube" : "Clube";
+    const postTitle = postData?.title || "Publicação";
+    const postLink = `/clube/${clubId || postData?.clubId}/post/${postId}`;
+
+    const isReply = Boolean(parentCommentId || repliedCommentId);
+
+    if (isReply) {
+      let targetCommentAuthorId = repliedAuthorId;
+
+      if (!targetCommentAuthorId && (repliedCommentId || parentCommentId)) {
+        const refId = repliedCommentId || parentCommentId;
+        const parentSnap = await getDoc(doc(db, "comments", refId));
+        if (parentSnap.exists()) {
+          targetCommentAuthorId = parentSnap.data().authorId || null;
+        }
+      }
+
+      if (targetCommentAuthorId && targetCommentAuthorId !== user.uid) {
+        await createNotification({
+          recipientId: targetCommentAuthorId,
+          actorId: user.uid,
+          actorName: authorName,
+          category: "comment_reply",
+          title: `${authorName} respondeu ao seu comentário`,
+          message: `${authorName} respondeu ao seu comentário em "${postTitle}" (${clubName}).`,
+          clubId: clubId || postData?.clubId || null,
+          clubName,
+          postId,
+          postTitle,
+          commentId: commentRef.id,
+          link: postLink
+        });
+      }
+    } else if (postData?.authorId && postData.authorId !== user.uid) {
+      await createNotification({
+        recipientId: postData.authorId,
+        actorId: user.uid,
+        actorName: authorName,
+        category: "post_comment",
+        title: `Novo comentário em "${postTitle}"`,
+        message: `${authorName} comentou na sua publicação em ${clubName}.`,
+        clubId: clubId || postData.clubId || null,
+        clubName,
+        postId,
+        postTitle,
+        commentId: commentRef.id,
+        link: postLink
+      });
+    }
+  } catch (error) {
+    console.error("Erro ao criar notificação de comentário/resposta:", error);
+  }
+
+  return commentRef.id;
 }
 
 export async function deletePostComment(commentId) {
