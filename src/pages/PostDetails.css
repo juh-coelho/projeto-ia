@@ -678,3 +678,194 @@
     margin-left: 36px;
   }
 }
+
+/* ==========================================================================
+   MODO ESCURO (cobre seletores comuns de tema no projeto)
+   ========================================================================== */
+:is(
+  [data-theme="dark"],
+  [data-theme="dark"] *,
+  .dark,
+  .dark *,
+  .dark-mode,
+  .dark-mode *,
+  body.dark,
+  body.dark *,
+  html.dark,
+  html.dark *
+) {
+  .post-details-card,
+  .post-comments-section {
+    background: #171614;
+    border-color: #2e2c27;
+    color: #f3efe8;
+  }
+
+  .post-details-category,
+  .post-details-pinned {
+    background: #262420;
+    color: #e4ddd2;
+  }
+
+  .post-details-spoiler-tag,
+  .comment-spoiler-label,
+  .spoiler-modal-badge {
+    background: #332412;
+    border-color: #6b491e;
+    color: #f3c489;
+  }
+
+  .post-details-author,
+  .post-comment-notice,
+  .post-comments-empty,
+  .post-details-comment-header small,
+  .spoiler-modal-text {
+    color: #b5aea3;
+  }
+
+  .spoiler-modal-topic {
+    color: #e6e0d6;
+  }
+
+  .formatted-content blockquote {
+    background: #201f1c;
+    border-left-color: #5c574e;
+    color: #e8e2d8;
+  }
+
+  .formatted-content code {
+    background: #262420;
+    color: #f3efe8;
+  }
+
+  .inline-spoiler.is-hidden {
+    background: #272520;
+    color: #ece6dc;
+    border-color: #6b6457;
+  }
+
+  .inline-spoiler.is-hidden:hover {
+    background: #322f29;
+  }
+
+  .inline-spoiler.is-revealed {
+    background: #22201c;
+    border-color: #4f4a41;
+  }
+
+  .spoiler-warning-modal {
+    background: #171614;
+    color: #f3efe8;
+    border: 1px solid #2e2c27;
+  }
+
+  .spoiler-btn-secondary {
+    background: #24221e;
+    border-color: #3d3a34;
+    color: #e6e0d6;
+  }
+
+  .spoiler-btn-primary {
+    background: #f3efe8;
+    color: #171614;
+  }
+
+  .post-options-trigger {
+    background: #201f1c;
+    border-color: #38352f;
+    color: #ece6dc;
+  }
+
+  .post-options-trigger:hover {
+    background: #2c2a26;
+  }
+
+  .post-options-dropdown {
+    background: #1b1a17;
+    border-color: #33302b;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  .post-options-dropdown button {
+    color: #e6e0d6;
+  }
+
+  .post-options-dropdown button:hover {
+    background: #292723;
+  }
+
+  .post-options-dropdown .post-option-delete,
+  .post-details-comment-header button,
+  .post-comment-actions button:last-child:not(:only-child) {
+    color: #e27878;
+  }
+
+  .post-details-comment-form textarea,
+  .comment-spoiler-input {
+    background: #1f1e1b;
+    border-color: #38352f;
+    color: #f3efe8;
+  }
+
+  .comment-spoiler-box {
+    background: #1c1b18;
+    border-color: #302d28;
+  }
+
+  .comment-spoiler-checkbox,
+  .comment-spoiler-toggle {
+    color: #e6e0d6;
+  }
+
+  .comment-spoiler-toggle {
+    background: #25231f;
+    border-color: #3b3832;
+  }
+
+  .post-details-comment {
+    border-color: #2c2a26;
+  }
+
+  .post-details-tags span {
+    background: #22201c;
+    border-color: #36332d;
+    color: #d6cfc4;
+  }
+
+  .post-comment-actions button,
+  .post-comment-count,
+  .post-reply-target,
+  .post-reply-composer-head,
+  .post-reply-cancel-btn {
+    color: #b8b1a6;
+  }
+
+  .post-comment-actions button:hover,
+  .post-comment-count:hover {
+    background: #262420;
+    color: #f3efe8;
+  }
+
+  .post-reply-target strong {
+    color: #f3efe8;
+  }
+
+  .post-details-comments .post-details-comment.post-comment-reply {
+    background-color: #1c1b18;
+    border-color: #2f2c27;
+  }
+
+  .post-details-comments .post-details-comment.post-comment-reply[data-depth="2"] {
+    background-color: #171614;
+  }
+
+  .post-details-comments .post-details-comment.post-comment-reply[data-depth="3"] {
+    background-color: #1c1b18;
+  }
+
+  .post-reply-quote {
+    background-color: #22201c;
+    border-left-color: #4d483f;
+    color: #c2bbb0;
+  }
+}

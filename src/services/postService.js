@@ -316,52 +316,59 @@ export async function deleteClubPost(postId, clubId) {
   });
 
   const areaRef = doc(db, "clubAreas", areaId);
-  const areaSnapshot = await getDoc(areaRef);
-
-  if (
-    areaSnapshot.exists() &&
-    areaSnapshot.data().pinnedPostId === postId
-  ) {
-    await updateDoc(areaRef, {
-      pinnedPostId: null
-    });
+  try {
+    const areaSnapshot = await getDoc(areaRef);
+    if (
+      areaSnapshot.exists() &&
+      areaSnapshot.data().pinnedPostId === postId
+    ) {
+      await updateDoc(areaRef, {
+        pinnedPostId: null
+      });
+    }
+  } catch (error) {
+    console.warn("Aviso ao limpar post fixado da área:", error);
   }
 
-  const commentsQuery = query(
-    collection(db, "comments"),
-    where("postId", "==", postId),
-    where("clubId", "==", clubId)
-  );
+  const collectionsToClean = [
+    {
+      name: "comments",
+      q: query(
+        collection(db, "comments"),
+        where("postId", "==", postId),
+        where("clubId", "==", clubId)
+      )
+    },
+    {
+      name: "sharedPosts",
+      q: query(collection(db, "sharedPosts"), where("postId", "==", postId))
+    },
+    {
+      name: "postLikes",
+      q: query(collection(db, "postLikes"), where("postId", "==", postId))
+    }
+  ];
 
-  const commentsSnapshot = await getDocs(commentsQuery);
-
-  for (const comment of commentsSnapshot.docs) {
-    await deleteDoc(doc(db, "comments", comment.id));
+  for (const item of collectionsToClean) {
+    try {
+      const snap = await getDocs(item.q);
+      await Promise.all(
+        snap.docs.map((d) =>
+          deleteDoc(doc(db, item.name, d.id)).catch((err) => {
+            console.warn(`Aviso ao apagar item de ${item.name}:`, err);
+          })
+        )
+      );
+    } catch (error) {
+      console.warn(`Aviso ao consultar ${item.name} para limpeza:`, error);
+    }
   }
 
-  const sharesQuery = query(
-    collection(db, "sharedPosts"),
-    where("postId", "==", postId)
-  );
-
-  const sharesSnapshot = await getDocs(sharesQuery);
-
-  for (const share of sharesSnapshot.docs) {
-    await deleteDoc(doc(db, "sharedPosts", share.id));
+  try {
+    await deletePostImage(postId);
+  } catch (error) {
+    console.warn("Aviso ao apagar imagem da publicação:", error);
   }
-
-  const likesQuery = query(
-    collection(db, "postLikes"),
-    where("postId", "==", postId)
-  );
-
-  const likesSnapshot = await getDocs(likesQuery);
-
-  for (const likeDoc of likesSnapshot.docs) {
-    await deleteDoc(doc(db, "postLikes", likeDoc.id));
-  }
-
-  await deletePostImage(postId);
 
   await deleteDoc(postRef);
 }

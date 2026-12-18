@@ -534,3 +534,39 @@
     text-align: center;
   }
 }
+
+
+/* ==========================================================================
+   MODO ESCURO — CAIXA DO EDITOR EM CRIAR POST
+   ========================================================================== */
+:is(
+  [data-theme="dark"],
+  [data-theme="dark"] *,
+  .dark,
+  .dark *,
+  .dark-mode,
+  .dark-mode *,
+  body.dark,
+  body.dark *,
+  html.dark,
+  html.dark *
+) {
+  .create-post-form > div:has(button),
+  .create-post-form [contenteditable="true"],
+  .create-post-form textarea {
+    background: #171614;
+    border-color: #36332d;
+    color: #f3efe8;
+  }
+
+  .create-post-form > div:has(button) button {
+    background: #22201c;
+    border-color: #38352f;
+    color: #ece6dc;
+  }
+
+  .create-post-form > div:has(button) button:hover {
+    background: #2e2b26;
+    color: #ffffff;
+  }
+}
