@@ -11,7 +11,7 @@ import {
   getFollowCounts
 } from "../services/userService";
 
-import { getUserClubs, getClubCycles } from "../services/clubService";
+import * as clubService from "../services/clubService";
 import * as postService from "../services/postService";
 import FollowListModal from "../components/FollowListModal";
 
@@ -34,6 +34,56 @@ function getInitials(name = "") {
   if (parts.length === 0) return "EC";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getClubCoverSrc(club) {
+  if (!club || typeof club !== "object") return null;
+  const candidates = [
+    club.photoURL,
+    club.coverURL,
+    club.coverUrl,
+    club.image,
+    club.imageURL,
+    club.imageUrl,
+    club.bannerURL,
+    club.bannerUrl
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) {
+      return candidate.trim();
+    }
+  }
+  return null;
+}
+
+async function resolveClubsWithImages(rawClubs) {
+  const list = Array.isArray(rawClubs) ? rawClubs : [];
+
+  return Promise.all(
+    list.map(async (club) => {
+      const directSrc = getClubCoverSrc(club);
+      if (directSrc) {
+        return { ...club, resolvedCover: directSrc };
+      }
+
+      if (typeof clubService.getClubImage === "function") {
+        try {
+          const fetchedImg = await clubService.getClubImage(club.id);
+          const resolvedSrc =
+            typeof fetchedImg === "string"
+              ? fetchedImg
+              : getClubCoverSrc(fetchedImg);
+          if (resolvedSrc) {
+            return { ...club, resolvedCover: resolvedSrc };
+          }
+        } catch {
+          // segue sem capa caso não exista
+        }
+      }
+
+      return { ...club, resolvedCover: null };
+    })
+  );
 }
 
 function parseInterests(rawValue) {
@@ -143,9 +193,15 @@ function PublicProfile({ user }) {
     let active = true;
     setClubsLoading(true);
 
-    getUserClubs(userId)
-      .then((userClubs) => {
-        if (active) setClubs(Array.isArray(userClubs) ? userClubs : []);
+    const fetchClubs =
+      typeof clubService.getUserClubs === "function"
+        ? clubService.getUserClubs(userId)
+        : Promise.resolve([]);
+
+    fetchClubs
+      .then((userClubs) => resolveClubsWithImages(userClubs))
+      .then((resolvedClubs) => {
+        if (active) setClubs(resolvedClubs);
       })
       .catch((err) => {
         console.error("Erro ao carregar clubes do perfil público:", err);
@@ -183,11 +239,14 @@ function PublicProfile({ user }) {
 
         let finishedTotal = 0;
 
-        if (cycleClubs.length > 0 && typeof getClubCycles === "function") {
+        if (
+          cycleClubs.length > 0 &&
+          typeof clubService.getClubCycles === "function"
+        ) {
           const cycleLists = await Promise.all(
             cycleClubs.map(async (club) => {
               try {
-                const list = await getClubCycles(club.id);
+                const list = await clubService.getClubCycles(club.id);
                 return Array.isArray(list) ? list : [];
               } catch {
                 return [];
@@ -611,9 +670,17 @@ function PublicProfile({ user }) {
                     className="profile-club-bento-item"
                   >
                     <div className="profile-club-item-top">
-                      <span className="profile-club-mark" aria-hidden="true">
-                        {getInitials(club.name)}
-                      </span>
+                      {club.resolvedCover ? (
+                        <img
+                          src={club.resolvedCover}
+                          alt={`Capa de ${club.name}`}
+                          className="profile-club-cover-img"
+                        />
+                      ) : (
+                        <span className="profile-club-mark" aria-hidden="true">
+                          {getInitials(club.name)}
+                        </span>
+                      )}
                       <span
                         className={`profile-role-pill ${
                           isOwner

@@ -880,3 +880,14 @@ main.profile-bento-page:has(form button[type="submit"]) {
     grid-template-columns: 1fr;
   }
 }
+
+
+.profile-club-cover-img {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 10px;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+}

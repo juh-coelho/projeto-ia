@@ -15,7 +15,7 @@ import {
   MAX_BIO_LENGTH
 } from "../services/userService";
 
-import { getUserClubs, getClubCycles } from "../services/clubService";
+import * as clubService from "../services/clubService";
 import * as postService from "../services/postService";
 
 import ImageCropper from "../components/common/ImageCropper";
@@ -72,6 +72,56 @@ function getInitials(name = "") {
   if (parts.length === 0) return "EC";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getClubCoverSrc(club) {
+  if (!club || typeof club !== "object") return null;
+  const candidates = [
+    club.photoURL,
+    club.coverURL,
+    club.coverUrl,
+    club.image,
+    club.imageURL,
+    club.imageUrl,
+    club.bannerURL,
+    club.bannerUrl
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) {
+      return candidate.trim();
+    }
+  }
+  return null;
+}
+
+async function resolveClubsWithImages(rawClubs) {
+  const list = Array.isArray(rawClubs) ? rawClubs : [];
+
+  return Promise.all(
+    list.map(async (club) => {
+      const directSrc = getClubCoverSrc(club);
+      if (directSrc) {
+        return { ...club, resolvedCover: directSrc };
+      }
+
+      if (typeof clubService.getClubImage === "function") {
+        try {
+          const fetchedImg = await clubService.getClubImage(club.id);
+          const resolvedSrc =
+            typeof fetchedImg === "string"
+              ? fetchedImg
+              : getClubCoverSrc(fetchedImg);
+          if (resolvedSrc) {
+            return { ...club, resolvedCover: resolvedSrc };
+          }
+        } catch {
+          // segue sem capa caso não exista
+        }
+      }
+
+      return { ...club, resolvedCover: null };
+    })
+  );
 }
 
 function parseInterestsInput(rawValue) {
@@ -226,18 +276,22 @@ function Profile({ user, onAvatarChange }) {
       setClubsError("");
 
       try {
-        const userClubs = await getUserClubs(user.uid);
+        const userClubs =
+          typeof clubService.getUserClubs === "function"
+            ? await clubService.getUserClubs(user.uid)
+            : [];
         if (!active) return;
 
-        const clubsList = Array.isArray(userClubs) ? userClubs : [];
+        const clubsList = await resolveClubsWithImages(userClubs);
+        if (!active) return;
+
         setClubs(clubsList);
         setClubsLoading(false);
 
-        // Ciclos em andamento + ciclos encerrados neste ano
         const currentYear = new Date().getFullYear();
         const cycleClubs = clubsList.filter((club) => club.format === "cycles");
 
-        if (cycleClubs.length === 0) {
+        if (cycleClubs.length === 0 || typeof clubService.getClubCycles !== "function") {
           setActiveCycles([]);
           setCompletedCyclesThisYear(0);
           setCyclesLoading(false);
@@ -245,7 +299,7 @@ function Profile({ user, onAvatarChange }) {
           const cycleResults = await Promise.all(
             cycleClubs.map(async (club) => {
               try {
-                const clubCycles = await getClubCycles(club.id);
+                const clubCycles = await clubService.getClubCycles(club.id);
                 const list = Array.isArray(clubCycles) ? clubCycles : [];
                 const ongoing = list
                   .filter((cycle) => cycle.status === "active")
@@ -278,7 +332,6 @@ function Profile({ user, onAvatarChange }) {
           }
         }
 
-        // Publicações, comentários e atividade recente do usuário nos clubes
         if (
           clubsList.length === 0 ||
           typeof postService.getAllClubPosts !== "function"
@@ -463,10 +516,6 @@ function Profile({ user, onAvatarChange }) {
     }
   }
 
-  // ----------------------------------------
-  // IMAGENS
-  // ----------------------------------------
-
   async function handleFileSelected(kind, event) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -554,7 +603,6 @@ function Profile({ user, onAvatarChange }) {
           hidden
         />
 
-        {/* CARD PRINCIPAL DO PERFIL (BANNER + AVATAR + LÁPIS + IDENTIDADE + INTERESSES) */}
         <section className="bento-card profile-hero-card" aria-label="Perfil">
           <div
             className={`profile-bento-banner ${!banner ? "is-empty" : ""}`}
@@ -794,7 +842,6 @@ function Profile({ user, onAvatarChange }) {
           )}
         </section>
 
-        {/* 3 CARDS DE MÉTRICAS DO TOPO (BENTO) */}
         <section className="profile-stats-row" aria-label="Resumo de participação">
           <div className="bento-card profile-stat-card">
             <div>
@@ -855,7 +902,6 @@ function Profile({ user, onAvatarChange }) {
           </div>
         </section>
 
-        {/* GRID BENTO PRINCIPAL: MEUS CLUBES + CICLOS EM ANDAMENTO & ATIVIDADE RECENTE */}
         <div className="profile-bento-grid">
           <section
             className="bento-card profile-clubs-card"
@@ -928,9 +974,17 @@ function Profile({ user, onAvatarChange }) {
                       className="profile-club-bento-item"
                     >
                       <div className="profile-club-item-top">
-                        <span className="profile-club-mark" aria-hidden="true">
-                          {getInitials(club.name)}
-                        </span>
+                        {club.resolvedCover ? (
+                          <img
+                            src={club.resolvedCover}
+                            alt={`Capa de ${club.name}`}
+                            className="profile-club-cover-img"
+                          />
+                        ) : (
+                          <span className="profile-club-mark" aria-hidden="true">
+                            {getInitials(club.name)}
+                          </span>
+                        )}
                         <span
                           className={`profile-role-pill ${
                             isOwner
@@ -969,7 +1023,6 @@ function Profile({ user, onAvatarChange }) {
           </section>
 
           <div className="profile-side-stack">
-            {/* CICLOS EM ANDAMENTO */}
             <section
               className="bento-card profile-side-section"
               aria-label="Ciclos em andamento"
@@ -1035,7 +1088,6 @@ function Profile({ user, onAvatarChange }) {
               )}
             </section>
 
-            {/* ATIVIDADE RECENTE */}
             <section
               className="bento-card profile-side-section"
               aria-label="Atividade recente"
