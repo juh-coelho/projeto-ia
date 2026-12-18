@@ -4,7 +4,12 @@ import { collection, getDocs, limit, query } from "firebase/firestore";
 import { db } from "../firebase";
 import { useNotify } from "../context/NotifyContext";
 import { searchPublicProfiles } from "../services/postService";
-import { getProfileBanner, getPublicProfile } from "../services/userService";
+import {
+  getFollowCounts,
+  getProfileBanner,
+  getPublicProfile
+} from "../services/userService";
+import { getUserClubs } from "../services/clubService";
 import "./People.css";
 
 function parseInterests(data = {}) {
@@ -139,6 +144,28 @@ async function hydrateProfilesWithBannerAndInterests(profiles) {
         }
       }
 
+      if (typeof getFollowCounts === "function") {
+        try {
+          const followCounts = await getFollowCounts(person.id);
+          if (followCounts && typeof followCounts.followers === "number") {
+            nextPerson.followersCount = followCounts.followers;
+          }
+        } catch {
+          // Mantém contagem anterior em caso de falha pontual
+        }
+      }
+
+      if (typeof getUserClubs === "function") {
+        try {
+          const userClubs = await getUserClubs(person.id);
+          if (Array.isArray(userClubs)) {
+            nextPerson.clubsCount = userClubs.length;
+          }
+        } catch {
+          // Mantém contagem anterior em caso de falha pontual
+        }
+      }
+
       if (
         nextPerson.interests.length === 0 &&
         typeof getPublicProfile === "function"
@@ -155,20 +182,6 @@ async function hydrateProfilesWithBannerAndInterests(profiles) {
             }
             if (!nextPerson.bio && pub.bio) {
               nextPerson.bio = pub.bio;
-            }
-            if (nextPerson.followersCount === 0) {
-              nextPerson.followersCount = parseCount(
-                pub,
-                ["followersCount", "followerCount", "seguidoresCount"],
-                ["followers", "followerIds", "seguidores"]
-              );
-            }
-            if (nextPerson.clubsCount === 0) {
-              nextPerson.clubsCount = parseCount(
-                pub,
-                ["clubsCount", "clubesCount", "joinedClubsCount"],
-                ["clubs", "joinedClubs", "memberClubs", "clubes"]
-              );
             }
           }
         } catch {
